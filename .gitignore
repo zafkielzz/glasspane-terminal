@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+settings.json
+webterm.log
+# pictures and videos added with the settings panel stay on your machine: they are often somebody else's art
+web/my-*
+web/themes/*/my-*
