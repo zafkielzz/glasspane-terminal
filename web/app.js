@@ -20,8 +20,10 @@ function picture(name, src) {
 }
 
 function showBackground(name) {
-  if (!themes[theme()].pictures.includes(name)) name = themes[theme()].background
+  const { pictures, background = pictures[0] } = themes[theme()]
+  if (!pictures.includes(name)) name = background
   for (const b of $('gallery').children) b.setAttribute('aria-pressed', b.dataset.name === name)
+  if (!name) return $('bg').replaceChildren()  // a theme without pictures: only its colours
   const src = url(name)
   if ($('bg').lastElementChild?.getAttribute('src') === src) return
   const el = picture(name, src)
@@ -64,6 +66,7 @@ function look() {
     p.term.options.fontSize = +set.font
     fit(p)
   }
+  $('bg').style.background = `radial-gradient(${c.bg_center}, ${c.bg})`
   showBackground(set.bg)
 }
 

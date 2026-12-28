@@ -3,7 +3,12 @@
 A Windows terminal with glass panes over moving pictures. Every theme has its own background, colours and start
 animation, and a theme is just a folder, so it is easy to make your own.
 
-- **Your own backgrounds**: pictures or videos, added from the settings panel.
+[![Demo: start animations, panes, themes and backgrounds](docs/demo.webp)](docs/demo.mp4)
+
+*Click for the full video. The pictures in it belong to their artists: [sources](#backgrounds-in-the-demo).*
+
+- **Your own backgrounds**: pictures or videos, added from the settings panel. Only one plain theme is included, without
+  pictures or a start animation; the backgrounds in the demo are linked below.
 - **Panes and tabs**: three layouts, move a pane to another tab, zoom one pane while the others keep running as live miniatures.
 - Real programs through ConPTY, text drawn on the GPU by [xterm.js](https://xtermjs.org). English and Vietnamese.
 
@@ -40,6 +45,19 @@ All with Ctrl+Shift. **F1** shows this list in the terminal.
 | `L` | change the layout | | | `F1` | shortcuts |
 | `F` `B` | swap with next / previous | | | | |
 | `]` `[`, `1`…`9` | go to a pane | | | | |
+
+## Backgrounds in the demo
+
+The backgrounds shown in the demo come from the Wallpaper Engine workshop and belong to their artists. They are **not** part of
+this repository and not covered by its license: get them from their own pages, then add the picture or video in the settings panel.
+
+- [Ghibli Coffee Shop](https://steamcommunity.com/sharedfiles/filedetails/?id=3268056062), from [this YouTube video](https://www.youtube.com/watch?v=zhDwjnYZiCo)
+- [夏日海滨 (summer seaside)](https://steamcommunity.com/sharedfiles/filedetails/?id=3324181838)
+- [Sword Art Online](https://steamcommunity.com/sharedfiles/filedetails/?id=2593565229)
+- [Violet Evergarden, ink painting](https://steamcommunity.com/sharedfiles/filedetails/?id=3026085319)
+- [Aemeath - Wuthering Waves Player](https://steamcommunity.com/sharedfiles/filedetails/?id=3683176053) (character: Wuthering Waves, Kuro Games)
+
+Is one of them yours and you want it removed? Please open an issue.
 
 ## Make a theme
 

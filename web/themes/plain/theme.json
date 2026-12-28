@@ -1,0 +1,10 @@
+{
+ "name": "Plain",
+ "bg": "#11142b",
+ "bg_center": "#2f3f70",
+ "accent": "#a9c4ff",
+ "accent2": "#6f8fe0",
+ "gold": "#ecca86",
+ "fg": "#ecf0ff",
+ "ansi": ["#1b2040", "#ff9fae", "#93e6c4", "#f0d08c", "#9dbcff", "#cdb4ff", "#8fdcf5", "#e2e7f8", "#b0bade", "#ffbac5", "#b4f2d8", "#f8e2b4", "#c0d4ff", "#dfceff", "#b8ebfb", "#ffffff"]
+}
