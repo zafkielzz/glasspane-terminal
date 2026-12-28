@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="style.css">
 <body>
 <div id="bg"></div>
+<canvas id="mouse"></canvas>
 <main id="tabs"></main>
 <nav id="bar" hidden></nav>
 <video id="intro" muted autoplay hidden></video>
@@ -22,8 +23,9 @@
   <label>Glass darkness <input name="dim" type="range" min="0" max="95"></label>
   <label>Glass blur <input name="blur" type="range" min="0" max="30"></label>
   <label>Text size <input name="font" type="range" min="8" max="32"></label>
-  <label>Start animation (on theme change, on claude)
+  <label>Start animation (on theme change)
     <select name="intro"><option value="theme">From the theme</option><option value="file">My video</option><option value="off">Off</option></select></label>
+  <label class="check"><input name="onclaude" type="checkbox"> Play it when claude starts too</label>
   <div class="row"><button type="button" data-pick="intro">Choose a video…</button><button type="button" id="preview">▶ Preview</button></div>
   <details id="shortcuts"><summary>Shortcuts (Ctrl+Shift+…)</summary><dl id="keys"></dl></details>
 </form>
@@ -36,6 +38,7 @@
 <script src="xterm/addon-webgl.js"></script>
 <script src="xterm/addon-unicode11.js"></script>
 <script src="vi.js"></script>
+<script src="mouse.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

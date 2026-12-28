@@ -1,11 +1,14 @@
 const $ = id => document.getElementById(id)
-const tr = text => navigator.language.startsWith('vi') && VI[text] || text
-const set = { theme: 'moon', bg: '', shuffle: false, parallax: true, dim: 55, blur: 2, font: 15, intro: 'theme', introfile: '' }
-let api, themes, colours  // themes: theme.json of each + its pictures; colours: the xterm.js theme
+const tr = text => (set.lang || navigator.language).startsWith('vi') && VI[text] || text
+const set = { theme: 'moon', bg: '', shuffle: false, parallax: true, dim: 55, blur: 2, font: 15, intro: 'theme', introfile: '', onclaude: true, lang: '' }  // lang: 'vi' or 'en', only in settings.json; empty: as Windows
+let api, themes, shown, colours  // shown: the theme on the screen; themes: theme.json of each + its pictures; colours: the xterm.js theme
 
 // ---- look: theme, background, start animation
 
-const theme = () => themes[set.theme] ? set.theme : Object.keys(themes)[0]
+function theme() {
+  const name = themes[set.theme] ? set.theme : Object.keys(themes).find(n => !themes[n].day), { day, night } = themes[name], h = new Date().getHours()
+  return !day ? name : h >= 21 || h < 6 ? night : day  // a theme with only `day` and `night` names two others
+}
 const isVideo = name => /\.(mp4|webm)$/i.test(name)
 const url = name => `themes/${theme()}/${encodeURIComponent(name)}`
 
@@ -44,23 +47,27 @@ function fillGallery() {
 }
 
 function look() {
-  const c = themes[theme()], root = document.documentElement.style
+  const c = themes[shown = theme()], root = document.documentElement.style
   root.setProperty('--tint', [1, 3, 5].map(i => parseInt(c.bg.slice(i, i + 2), 16)).join(' '))
-  root.setProperty('--dim', set.dim / 100)
+  root.setProperty('--dim', Math.max(set.dim, c.dim || 0) / 100)  // a light theme needs a least amount of paper under the text
   root.setProperty('--blur', set.blur + 'px')
   root.setProperty('--accent', c.accent)
+  root.setProperty('--fg', c.light ? c.fg : '#f4f6ff')
+  document.documentElement.classList.toggle('light', !!c.light)
   const names = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
   const ansi = c.ansi.map((v, i) => [i < 8 ? names[i] : 'bright' + names[i - 8][0].toUpperCase() + names[i - 8].slice(1), v])
   // clear, but not black: the WebGL renderer fills link cells with this colour and drops the 00
   colours = { ...Object.fromEntries(ansi), background: c.bg + '00', foreground: c.fg, cursor: c.accent, selectionBackground: c.accent + '66' }
   for (const p of allPanes()) {
     p.term.options.theme = colours
+    p.term.options.minimumContrastRatio = contrast()
     p.term.options.fontSize = +set.font
     fit(p)
   }
   showBackground(set.bg)
 }
 
+const contrast = () => themes[theme()].light ? 4.5 : 1  // programs print colours for a dark terminal: xterm.js darkens them on paper
 const playing = () => document.body.classList.contains('playing')
 function playIntro() {
   const src = { theme: `themes/${theme()}/intro.webm`, file: set.introfile && encodeURIComponent(set.introfile) }[set.intro]
@@ -81,12 +88,14 @@ addEventListener('mousemove', e => {
   const move = (at, size) => set.parallax ? (0.5 - at / size) * 24 + 'px' : '0px'
   document.documentElement.style.setProperty('--px', move(e.clientX, innerWidth))
   document.documentElement.style.setProperty('--py', move(e.clientY, innerHeight))
+  if (themes && !playing()) mouseEffects(themes[theme()].mouse, e.clientX, e.clientY)
 })
 setInterval(() => {
   if (!set.shuffle) return
   const names = [...$('gallery').children].map(b => b.dataset.name).filter(n => url(n) !== $('bg').lastElementChild?.getAttribute('src'))
   if (names.length) showBackground(names[Math.floor(Math.random() * names.length)])
 }, 600000)
+setInterval(() => { if (shown && shown !== theme()) { fillGallery(); look() } }, 60000)  // day turns to night
 
 // ---- settings panel
 
@@ -245,7 +254,7 @@ async function newPane(folder = pane()?.folder) {
   p.tab.panes.push(p)
 
   const term = p.term = new Terminal({ allowTransparency: true, allowProposedApi: true, cursorBlink: true, scrollback: 10000,
-    fontFamily: '"Cascadia Mono", Consolas, "Segoe UI Symbol", monospace', fontSize: +set.font, theme: colours,
+    fontFamily: '"Cascadia Mono", Consolas, "Segoe UI Symbol", monospace', fontSize: +set.font, theme: colours, minimumContrastRatio: contrast(),
     windowsPty: { backend: 'conpty', buildNumber: 22621 }, linkHandler: { activate: (e, link) => api.open(link) } })
   p.fit = new FitAddon.FitAddon()
   term.loadAddon(p.fit)
@@ -266,7 +275,7 @@ async function newPane(folder = pane()?.folder) {
   })
   // sent by shell-integration.ps1: the current folder, and "play the start animation"
   term.parser.registerOscHandler(9, d => d.startsWith('9;') && !!(p.folder = d.slice(2).replaceAll('"', '')))
-  term.parser.registerOscHandler(7771, d => { if (d === 'intro') playIntro(); return true })
+  term.parser.registerOscHandler(7771, d => { if (d === 'intro' && set.onclaude) playIntro(); return true })
   focusPane(p)
   fit(p)
 
@@ -379,7 +388,7 @@ const KEYS = {  // code: [action, label, what it does]; no label: works, but is 
 }
 const GROUPS = { Enter: 'Panes', KeyT: 'Tabs, windows', Equal: 'Other' }  // heading before this key
 for (const [code, [, label, what]] of Object.entries(KEYS)) {
-  const add = (tag, text) => $('keys').append(Object.assign(document.createElement(tag), { textContent: tr(text) }))
+  const add = (tag, text) => $('keys').append(Object.assign(document.createElement(tag), { textContent: text }))
   if (GROUPS[code]) add('h4', GROUPS[code])
   if (label) { add('dt', label); add('dd', what) }
 }
@@ -422,18 +431,21 @@ function keys(e, p) {  // the rest goes to xterm.js, except:
 
 // ---- start
 
-for (const nodes = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); nodes.nextNode();) {
-  const text = nodes.currentNode.data.trim()
-  if (text) nodes.currentNode.data = nodes.currentNode.data.replace(text, tr(text))
+function translate() {  // the page is written in English
+  for (const nodes = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); nodes.nextNode();) {
+    const text = nodes.currentNode.data.trim()
+    if (text) nodes.currentNode.data = nodes.currentNode.data.replace(text, tr(text))
+  }
+  $('gear').title = tr($('gear').title)
+  $('gear').ariaLabel = tr($('gear').ariaLabel)
 }
-$('gear').title = tr($('gear').title)
-$('gear').ariaLabel = tr($('gear').ariaLabel)
 
 addEventListener('pywebviewready', async () => {
   api = pywebview.api
   const loaded = await api.load()
   Object.assign(set, loaded.settings)
   themes = loaded.themes
+  translate()
   for (const name in themes) $('panel').elements.theme.add(new Option(themes[name].name, name))
   for (const el of $('panel').elements) {
     if (el.type === 'checkbox') el.checked = set[el.name]

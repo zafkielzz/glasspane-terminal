@@ -5,7 +5,7 @@ out vec3 o;
 uniform float t, T;        // time, length (seconds)
 uniform vec2 R;            // size in pixels
 uniform sampler2D bg;      // the theme's background at time t: scene() must end on pic(uv)
-uniform sampler2D title_img;
+uniform sampler2D title_img, extra;  // extra: a picture of the theme, "extra" under "intro" in theme.json
 uniform vec3 c_bg, c_bg_center, c_accent, c_accent2, c_gold;  // from theme.json
 
 float seg(float a, float b) { return smoothstep(a, b, t); }

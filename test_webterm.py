@@ -21,5 +21,8 @@ assert r"in C:\Windows" in out[2], out[2]
 themes = api.load()["themes"]
 assert themes
 for name, theme in themes.items():
+    if "day" in theme:  # only names two others
+        assert all("background" in themes[theme[k]] for k in ("day", "night")), name
+        continue
     assert theme["background"] in theme["pictures"] and len(theme["ansi"]) == 16, name
 print("ok")

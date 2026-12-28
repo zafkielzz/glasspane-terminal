@@ -63,7 +63,7 @@ def main():
     programs = [gl.program(vertex_shader=QUAD, fragment_shader=s)
                 for s in (source + f"void main() {{ o = {'art' if still else 'scene'}(v, (v - .5) * vec2(R.x / R.y, -1)); }}", FINISH)]
     draws = [gl.vertex_array(p, [(quad, "2f", "at")]) for p in programs]
-    values = {"R": (W, H), "T": seconds, "strength": glow, "bg": 0, "title_img": 1, "img": 2}
+    values = {"R": (W, H), "T": seconds, "strength": glow, "bg": 0, "title_img": 1, "img": 2, "extra": 3}
     values.update({"c_" + k: tuple(int(colours[k][i:i + 2], 16) / 255 for i in (1, 3, 5))
                    for k in ("bg", "bg_center", "accent", "accent2", "gold")})
     for p in programs:
@@ -74,6 +74,11 @@ def main():
     bg.use(0)
     t = gl.texture((W, H), 1, title(text, font, size).tobytes())
     t.use(1)
+    if "extra" in colours["intro"]:
+        im = Image.open(os.path.join(folder, colours["intro"]["extra"])).convert("RGBA")
+        extra = gl.texture(im.size, 4, im.tobytes())
+        extra.build_mipmaps()
+        extra.use(3)
     img = gl.texture((W, H), 3, dtype="f2")
     img.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)
     img.repeat_x = img.repeat_y = False

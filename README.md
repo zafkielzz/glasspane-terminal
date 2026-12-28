@@ -53,10 +53,13 @@ Copy a folder in `web/themes/` and change it. Restart the terminal and it is in 
 
 | File | |
 |---|---|
-| `theme.json` | name, colours, and the title, font and length of the animation |
+| `theme.json` | name, colours, and the title, font and length of the animation. Optional: `"mouse"`, what the mouse leaves behind (`ink`, `ripple`, `star`, `spark`, `ember`, each with a colour, see `web/mouse.js`); `"light": true` for dark text on a bright picture, with `"dim"`, the least glass (%) that keeps it readable |
 | `background.jpg` | the default background, any picture or video (name it in `theme.json`); other pictures in the folder show up in the gallery |
 | `intro.webm` | the start animation, any video |
 | `theme.glsl` | only if you draw them with code: `scene()` is the animation, `art()` the background |
+
+A theme with only `name`, `day` and `night` (two other folders) changes between them at 21:00 and 6:00. Folders named `my-…` are
+ignored by git, for themes with art you may not share.
 
 To draw with code (needs a GPU):
 
@@ -75,7 +78,7 @@ Two animations flash: Storm (lightning) and Warp (one white flash). Settings →
 ## Tiếng Việt
 
 Terminal cho Windows với các ô kính trên nền động. Mỗi theme là một thư mục trong `web/themes/`, có nền, màu và start animation
-riêng. Giao diện tự chuyển sang tiếng Việt khi Windows dùng tiếng Việt. Cài đặt theo các lệnh ở phần *Run it*; bấm
+riêng. Giao diện tự chuyển sang tiếng Việt khi Windows dùng tiếng Việt; muốn chọn tay thì thêm `"lang": "vi"` vào `settings.json`. Cài đặt theo các lệnh ở phần *Run it*; bấm
 Ctrl+Shift+F1 để xem phím tắt. Ảnh và video bạn tự thêm chỉ nằm trên máy bạn, git bỏ qua.
 
 ## License

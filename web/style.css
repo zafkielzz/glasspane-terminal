@@ -1,16 +1,17 @@
-:root { --tint: 11 16 32; --dim: .55; --blur: 2px; --accent: #7cc4ff; --px: 0px; --py: 0px }
-html, body { margin: 0; height: 100%; background: #0b1020; overflow: hidden; color: #f4f6ff; font: 13px/1.4 "Segoe UI", sans-serif }
+:root { --tint: 11 16 32; --dim: .55; --blur: 2px; --accent: #7cc4ff; --fg: #f4f6ff; --line: 255 255 255; --px: 0px; --py: 0px }
+html, body { margin: 0; height: 100%; background: #0b1020; overflow: hidden; color: var(--fg); font: 13px/1.4 "Segoe UI", sans-serif }
 [hidden] { display: none !important }
 
 /* background: slightly larger than the window, so it can move with the mouse */
 #bg { position: fixed; inset: -14px; transform: translate(var(--px), var(--py)); transition: transform 1.2s cubic-bezier(.2, .8, .2, 1) }
 #bg > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .8s }
 #bg > .on { opacity: 1 }
+#mouse { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none }
 #intro { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .8s; pointer-events: none }
 .playing #intro { opacity: 1 }
 .playing :is(#tabs, #bar, #gear, #panel) { opacity: 0 !important }
 
-.glass, .pane { background: rgb(var(--tint) / var(--dim)); backdrop-filter: blur(var(--blur)) saturate(130%); border: 1px solid #ffffff1f; border-radius: 12px }
+.glass, .pane { background: rgb(var(--tint) / var(--dim)); backdrop-filter: blur(var(--blur)) saturate(130%); border: 1px solid rgb(var(--line) / .12); border-radius: 12px }
 
 body { display: flex; flex-direction: column }
 #tabs { flex: 1; min-height: 0; padding: 8px; transition: opacity 1s }
@@ -29,13 +30,15 @@ body { display: flex; flex-direction: column }
 #bar button { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 12px; background: rgb(var(--tint) / .6) }
 #bar button[aria-selected=true] { border-color: var(--accent); background: rgb(var(--tint) / .9) }
 
-button, select { font: inherit; color: inherit; background: #ffffff14; border: 1px solid #ffffff2e; border-radius: 7px; padding: 5px 8px; cursor: pointer }
+button, select { font: inherit; color: inherit; background: rgb(var(--line) / .08); border: 1px solid rgb(var(--line) / .18); border-radius: 7px; padding: 5px 8px; cursor: pointer }
 option { background: #1b2030 }
+.light { --line: 0 0 0 }
+.light option { background: rgb(var(--tint)) }
 :focus-visible { outline: 2px solid var(--accent) }
 input { accent-color: var(--accent) }
 #gear { position: fixed; z-index: 9; right: 20px; top: 16px; width: 30px; height: 30px; padding: 0; font-size: 16px; opacity: .3; transition: opacity .3s }
 #gear:hover, #gear:focus-visible, #gear[aria-expanded=true] { opacity: 1 }
-#panel { --dim: .82; --blur: 18px; position: fixed; z-index: 9; right: 20px; top: 54px; width: 316px; max-height: calc(100% - 100px); overflow: auto; scrollbar-width: thin; scrollbar-color: #ffffff40 transparent; padding: 14px; display: grid; gap: 11px }
+#panel { --dim: .82; --blur: 18px; position: fixed; z-index: 9; right: 20px; top: 54px; width: 316px; max-height: calc(100% - 100px); overflow: auto; scrollbar-width: thin; scrollbar-color: rgb(var(--line) / .25) transparent; padding: 14px; display: grid; gap: 11px }
 #panel label { display: grid; gap: 4px }
 #panel .check { display: flex; align-items: center; gap: 7px }
 #panel .row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px }

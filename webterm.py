@@ -36,7 +36,8 @@ class Api:
             folder = os.path.dirname(path)
             with open(path, encoding="utf-8") as f:
                 theme = themes[os.path.basename(folder)] = json.load(f)
-            theme["pictures"] = sorted(n for n in os.listdir(folder) if n.lower().endswith(PICTURES) and n != "intro.webm")
+            theme["pictures"] = sorted(n for n in os.listdir(folder) if n.lower().endswith(PICTURES)
+                                       and n not in ("intro.webm", theme.get("intro", {}).get("extra")))
         return {"settings": settings, "themes": themes}
 
     def save(self, settings):
