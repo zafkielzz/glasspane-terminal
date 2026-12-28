@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id)
 const tr = text => (set.lang || navigator.language).startsWith('vi') && VI[text] || text
-const set = { theme: 'moon', bg: '', shuffle: false, parallax: true, dim: 55, blur: 2, font: 15, intro: 'theme', introfile: '', onclaude: true, lang: '' }  // lang: 'vi' or 'en', only in settings.json; empty: as Windows
+const set = { theme: '', bg: '', shuffle: false, parallax: true, dim: 55, blur: 2, font: 15, intro: 'theme', introfile: '', lang: '' }  // lang: 'vi' or 'en', only in settings.json; empty: as Windows
 let api, themes, shown, colours  // shown: the theme on the screen; themes: theme.json of each + its pictures; colours: the xterm.js theme
 
 // ---- look: theme, background, start animation
@@ -71,7 +71,7 @@ const contrast = () => themes[theme()].light ? 4.5 : 1  // programs print colour
 const playing = () => document.body.classList.contains('playing')
 function playIntro() {
   const src = { theme: `themes/${theme()}/intro.webm`, file: set.introfile && encodeURIComponent(set.introfile) }[set.intro]
-  if (!src) return
+  if (!src) return endIntro()  // off: show the terminal, hidden while the page loads
   $('intro').hidden = false
   $('intro').src = src
   document.body.classList.add('playing')
@@ -273,9 +273,8 @@ async function newPane(folder = pane()?.folder) {
     p.el.dataset.title = `${p.tab.panes.indexOf(p) + 1}: ${p.title}`
     if (p === p.tab.active) drawBar()
   })
-  // sent by shell-integration.ps1: the current folder, and "play the start animation"
+  // sent by shell-integration.ps1: the current folder
   term.parser.registerOscHandler(9, d => d.startsWith('9;') && !!(p.folder = d.slice(2).replaceAll('"', '')))
-  term.parser.registerOscHandler(7771, d => { if (d === 'intro' && set.onclaude) playIntro(); return true })
   focusPane(p)
   fit(p)
 
@@ -453,6 +452,7 @@ addEventListener('pywebviewready', async () => {
   }
   fillGallery()
   look()
+  playIntro()
   newTab()
   while (true) {
     for (const [id, text] of await api.read()) {

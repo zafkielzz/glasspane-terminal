@@ -36,8 +36,6 @@ const VI = {
   "Glass darkness": "Độ tối của kính",
   "Glass blur": "Độ mờ của kính",
   "Text size": "Cỡ chữ",
-  "Start animation (on theme change)": "Start animation (khi đổi chủ đề)",
-  "Play it when claude starts too": "Phát cả khi gõ claude",
   "From the theme": "Theo chủ đề",
   "My video": "Video của tôi",
   "Off": "Tắt",
