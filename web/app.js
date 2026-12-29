@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id)
 const tr = text => (set.lang || navigator.language).startsWith('vi') && VI[text] || text
-const set = { theme: '', bg: '', shuffle: false, parallax: true, dim: 55, blur: 2, font: 15, intro: 'theme', introfile: '', lang: '' }  // lang: 'vi' or 'en', only in settings.json; empty: as Windows
+const set = { theme: '', bg: '', shuffle: false, parallax: true, away: true, sound: 0, dim: 55, blur: 2, font: 15, fontname: '', shell: '', intro: 'theme', introfile: '', lang: '' }  // lang: 'vi' or 'en', only in settings.json; empty: as Windows
 let api, themes, shown, colours  // shown: the theme on the screen; themes: theme.json of each + its pictures; colours: the xterm.js theme
 
 // ---- look: theme, background, start animation
@@ -19,6 +19,8 @@ function picture(name, src) {
   return el
 }
 
+const sound = video => Object.assign(video, { muted: !+set.sound, volume: set.sound / 100 })  // of the background; a picture does not mind
+
 function showBackground(name) {
   const { pictures, background = pictures[0] } = themes[theme()]
   if (!pictures.includes(name)) name = background
@@ -28,6 +30,7 @@ function showBackground(name) {
   if ($('bg').lastElementChild?.getAttribute('src') === src) return
   const el = picture(name, src)
   el.autoplay = true
+  sound(el)
   el.onload = el.onloadeddata = () => {  // fade over the old one, then drop it
     el.classList.add('on')
     setTimeout(() => { while (el.previousElementSibling) el.previousElementSibling.remove() }, 900)
@@ -54,8 +57,11 @@ function look() {
   root.setProperty('--dim', Math.max(set.dim, c.dim || 0) / 100)  // a light theme needs a least amount of paper under the text
   root.setProperty('--blur', set.blur + 'px')
   root.setProperty('--accent', c.accent)
+  root.setProperty('--fail', c.ansi[9])
   root.setProperty('--fg', c.light ? c.fg : '#f4f6ff')
   document.documentElement.classList.toggle('light', !!c.light)
+  document.documentElement.classList.toggle('away', set.away)
+  for (const el of $('bg').children) sound(el)
   const names = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
   const ansi = c.ansi.map((v, i) => [i < 8 ? names[i] : 'bright' + names[i - 8][0].toUpperCase() + names[i - 8].slice(1), v])
   // clear, but not black: the WebGL renderer fills link cells with this colour and drops the 00
@@ -64,12 +70,14 @@ function look() {
     p.term.options.theme = colours
     p.term.options.minimumContrastRatio = contrast()
     p.term.options.fontSize = +set.font
+    p.term.options.fontFamily = fontFamily()
     fit(p)
   }
   $('bg').style.background = `radial-gradient(${c.bg_center}, ${c.bg})`
   showBackground(set.bg)
 }
 
+const fontFamily = () => `"${set.fontname.replaceAll('"', '')}", "Cascadia Mono", Consolas, "Segoe UI Symbol", monospace`  // a name nobody has: the next one
 const contrast = () => themes[theme()].light ? 4.5 : 1  // programs print colours for a dark terminal: xterm.js darkens them on paper
 const playing = () => document.body.classList.contains('playing')
 function playIntro() {
@@ -94,11 +102,59 @@ addEventListener('mousemove', e => {
   if (themes && !playing()) mouseEffects(themes[theme()].mouse, e.clientX, e.clientY)
 })
 setInterval(() => {
-  if (!set.shuffle) return
+  if (!set.shuffle || idle()) return
   const names = [...$('gallery').children].map(b => b.dataset.name).filter(n => url(n) !== $('bg').lastElementChild?.getAttribute('src'))
   if (names.length) showBackground(names[Math.floor(Math.random() * names.length)])
 }, 600000)
 setInterval(() => { if (shown && shown !== theme()) { fillGallery(); look() } }, 60000)  // day turns to night
+
+// ---- a new theme around a picture or video: its colours are read from the picture
+
+// The hue most of the vivid pixels have tints the glass, the text and the accent; red, green... stay themselves.
+// shortcut: always light text on dark glass, a bright picture is dimmed by the glass; add "light" by hand, or here when asked for.
+function coloursOf(el) {
+  const g = Object.assign(document.createElement('canvas'), { width: 64, height: 36 }).getContext('2d'), hues = Array(36).fill(0)
+  g.drawImage(el, 0, 0, 64, 36)
+  const px = g.getImageData(0, 0, 64, 36).data
+  for (let i = 0; i < px.length; i += 4) {
+    const [r, gr, b] = px.subarray(i, i + 3), max = Math.max(r, gr, b), d = max - Math.min(r, gr, b)
+    if (d) hues[Math.floor((max === r ? (gr - b) / d + 6 : max === gr ? (b - r) / d + 2 : (r - gr) / d + 4) % 6 * 6)] += d * max
+  }
+  const most = Math.max(...hues), h = hues.indexOf(most) * 10 + 5, vivid = Math.min(1, most / 64 / 36 / 400)  // a grey picture: grey glass
+  const tone = (hue, s, l) => (g.fillStyle = `hsl(${hue} ${s}% ${l}%)`, g.fillStyle)  // the canvas answers with #rrggbb
+  const six = l => [350, 155, 40, 222, 270, 192].map(hue => tone(hue, 100, l))
+  return { bg: tone(h, 42 * vivid, 12), bg_center: tone(h, 42 * vivid, 30), accent: tone(h, 100 * vivid, 82), fg: tone(h, 80 * vivid, 96),
+    ansi: [tone(h, 44 * vivid, 20), ...six(79), tone(h, 50 * vivid, 92), tone(h, 38 * vivid, 77), ...six(87), '#ffffff'] }
+}
+
+async function newTheme(made) {  // made: { folder, file, name }, from adopt() in webterm.py; the picture is in the folder
+  if (!made) return
+  const el = picture(made.file, `themes/${made.folder}/${encodeURIComponent(made.file)}`)
+  try {
+    await new Promise((ok, no) => { el.onload = el.onseeked = ok; el.onerror = no; el.onloadedmetadata = () => { el.currentTime = 1 } })  // a video often starts black
+    themes[made.folder] = { name: made.name, background: made.file, ...coloursOf(el) }
+  } catch { return toast('This picture or video cannot be read') }
+  await api.theme(made.folder, themes[made.folder])
+  themes[made.folder].pictures = [made.file]
+  $('panel').elements.theme.add(new Option(made.name, made.folder, false, true))
+  change('theme', made.folder)
+}
+
+// nobody at the keys and nothing printed for five minutes: the glass fades and leaves the background (style.css), and
+// the theme may show another picture ("idle" in theme.json), until somebody is back
+const idle = () => document.body.classList.contains('idle')
+let idleTimer
+function awake() {
+  if (idle()) showBackground(set.bg)
+  document.body.classList.remove('idle')
+  clearTimeout(idleTimer)
+  idleTimer = setTimeout(() => {
+    document.body.classList.add('idle')
+    if (themes[theme()].idle) showBackground(themes[theme()].idle)
+  }, 300000)
+}
+for (const e of ['keydown', 'mousemove', 'mousedown', 'wheel']) addEventListener(e, awake, true)
+awake()
 
 // ---- settings panel
 
@@ -119,6 +175,7 @@ function change(key, value) {
 }
 async function pick(kind) {
   const name = await api.pick(kind, theme())
+  if (kind === 'theme') return newTheme(name)
   if (name && kind === 'intro') { set.introfile = name; change('intro', 'file') }
   else if (name) {
     const { pictures } = themes[theme()]
@@ -215,6 +272,7 @@ function drawBar() {
     const b = document.createElement('button')
     b.textContent = tabName(t, i)
     b.setAttribute('aria-selected', t === current)
+    if (t.news) b.dataset.news = t.news
     b.onclick = () => focusTab(t)
     return b
   }))
@@ -223,6 +281,7 @@ function drawBar() {
 
 function focusTab(tab) {
   current = tab
+  tab.news = ''
   for (const t of tabs) t.el.hidden = t !== tab
   focusPane(tab.active)
 }
@@ -234,7 +293,7 @@ function focusPane(p) {
 }
 
 function makeTab() {
-  const tab = { el: document.createElement('section'), panes: [], active: null, layout: 'tall', zoom: false }
+  const tab = { el: document.createElement('section'), panes: [], active: null, layout: 'tall', zoom: false, news: '' }
   tab.el.className = 'tab'
   tabs.push(tab)
   $('tabs').append(tab.el)
@@ -247,7 +306,7 @@ function newTab() {
 }
 
 async function newPane(folder = pane()?.folder) {
-  const p = { id: ++lastId, tab: current, el: document.createElement('div'), title: 'PowerShell', folder, unsent: '', sending: false }
+  const p = { id: ++lastId, tab: current, el: document.createElement('div'), title: set.shell, folder, unsent: '', sending: false }
   p.el.className = 'pane'
   const box = document.createElement('div')
   box.className = 'term'
@@ -257,7 +316,7 @@ async function newPane(folder = pane()?.folder) {
   p.tab.panes.push(p)
 
   const term = p.term = new Terminal({ allowTransparency: true, allowProposedApi: true, cursorBlink: true, scrollback: 10000,
-    fontFamily: '"Cascadia Mono", Consolas, "Segoe UI Symbol", monospace', fontSize: +set.font, theme: colours, minimumContrastRatio: contrast(),
+    fontFamily: fontFamily(), fontSize: +set.font, theme: colours, minimumContrastRatio: contrast(),
     windowsPty: { backend: 'conpty', buildNumber: 22621 }, linkHandler: { activate: (e, link) => api.open(link) } })
   p.fit = new FitAddon.FitAddon()
   term.loadAddon(p.fit)
@@ -278,14 +337,31 @@ async function newPane(folder = pane()?.folder) {
   })
   // sent by shell-integration.ps1: the current folder
   term.parser.registerOscHandler(9, d => d.startsWith('9;') && !!(p.folder = d.slice(2).replaceAll('"', '')))
+  term.parser.registerOscHandler(133, d => { commandMark(p, ...d.split(';')); return true })
   focusPane(p)
   fit(p)
 
-  await api.start(p.id, term.cols, term.rows, folder)
+  await api.start(p.id, term.cols, term.rows, folder, set.shell)
   term.onData(d => send(p, d))
   term.onResize(s => api.resize(p.id, s.cols, s.rows))
   let timer
   new ResizeObserver(() => { clearTimeout(timer); timer = setTimeout(() => fit(p), 50) }).observe(box)
+}
+
+// Marks of the shell (OSC 133; shell-integration.ps1 sends them): C, a command starts; D;code, it has ended.
+// A failed command gets the theme's mouse effect along its line. A long one that ends where nobody looks is shown too.
+const STOPPED = ['130', '-1073741510']  // Ctrl+C is not a failure
+function commandMark(p, mark, code) {
+  if (mark === 'C') p.began = performance.now()
+  if (mark !== 'D') return
+  const long = p.began && performance.now() - p.began > 10000, failed = +code && !STOPPED.includes(code)
+  p.began = 0
+  if (!failed && !(long && (p !== pane() || !document.hasFocus()))) return
+  const colour = getComputedStyle(p.el).getPropertyValue(failed ? '--fail' : '--accent')
+  p.el.animate([{ borderColor: colour, boxShadow: `inset 0 0 0 2px ${colour}, inset 0 0 70px ${colour}` }, {}], 1400)
+  if (p.tab !== current) { p.tab.news = failed ? 'fail' : 'done'; return drawBar() }
+  const at = p.el.getBoundingClientRect(), box = p.term.element.getBoundingClientRect()
+  if (failed && !playing()) burst(themes[theme()].mouse, at.left + 12, at.right - 12, box.top + (p.term.buffer.active.cursorY + .5) * box.height / p.term.rows)
 }
 
 function takeOut(p) {  // out of its tab; an empty tab goes too
@@ -433,6 +509,8 @@ function keys(e, p) {  // the rest goes to xterm.js, except:
 
 // ---- start
 
+for (const e of ['dragover', 'drop']) addEventListener(e, e => e.preventDefault())  // a dropped file must not take the place of the page
+
 function translate() {  // the page is written in English
   for (const nodes = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); nodes.nextNode();) {
     const text = nodes.currentNode.data.trim()
@@ -447,8 +525,19 @@ addEventListener('pywebviewready', async () => {
   const loaded = await api.load()
   Object.assign(set, loaded.settings)
   themes = loaded.themes
+  $('workshop').hidden = !loaded.workshop.length
+  $('videos').replaceChildren(...loaded.workshop.map(({ title, path, preview }) => {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.title = title
+    b.append(Object.assign(new Image(), { src: preview, loading: 'lazy', alt: title }))
+    b.onclick = async () => newTheme(await api.adopt(path, title))
+    return b
+  }))
   translate()
   for (const name in themes) $('panel').elements.theme.add(new Option(themes[name].name, name))
+  for (const name of loaded.shells) $('panel').elements.shell.add(new Option(name))
+  set.shell ||= loaded.shells[0]
   for (const el of $('panel').elements) {
     if (el.type === 'checkbox') el.checked = set[el.name]
     else if (el.name) el.value = set[el.name]
@@ -463,6 +552,7 @@ addEventListener('pywebviewready', async () => {
       if (!p) continue
       if (text === null) removePane(p)
       else p.term.write(text)
+      awake()
     }
   }
 })

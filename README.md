@@ -7,8 +7,11 @@ animation, and a theme is just a folder, so it is easy to make your own.
 
 *Click for the full video. The pictures in it belong to their artists: [sources](#backgrounds-in-the-demo).*
 
-- **Your own backgrounds**: pictures or videos, added from the settings panel. Only one plain theme is included, without
-  pictures or a start animation; the backgrounds in the demo are linked below.
+- **Your own backgrounds**: drop a picture or a video on the settings panel and it becomes a theme, with colours read from
+  the picture. With Wallpaper Engine on the machine, its video wallpapers are listed there too. Only one plain theme is
+  included, without pictures or a start animation; the backgrounds in the demo are linked below.
+- **A background to look at**: after five quiet minutes the glass fades and only the background is left, until you touch a key
+  or something is printed. A video background can play its sound. Both are in the settings panel.
 - **Panes and tabs**: three layouts, move a pane to another tab, zoom one pane while the others keep running as live miniatures.
 - Real programs through ConPTY, text drawn on the GPU by [xterm.js](https://xtermjs.org). English and Vietnamese.
 
@@ -24,9 +27,12 @@ python -m venv .venv
 .venv\Scripts\pythonw webterm.py
 ```
 
-`pythonw webterm.py <command ...>` starts another program instead of PowerShell.
+`pythonw webterm.py <command ...>` starts another program in the first pane. The settings panel has the shell of new
+panes (PowerShell, PowerShell 7, cmd, WSL: the ones on the machine) and the font.
 
-Optional: add this line to your PowerShell profile (`notepad $PROFILE`). New panes then open in the current folder.
+Optional: add this line to your PowerShell profile (`notepad $PROFILE`). New panes then open in the current folder, and the
+terminal answers to your commands: one that fails flashes its pane and gets the theme's mouse effect along its line; a long one
+(over 10 seconds) that ends in another tab marks that tab.
 
 ```powershell
 . "C:\path\to\glasspane-terminal\shell-integration.ps1"
@@ -61,11 +67,12 @@ Is one of them yours and you want it removed? Please open an issue.
 
 ## Make a theme
 
-Copy a folder in `web/themes/` and change it. Restart the terminal and it is in the list.
+The quick way: settings → *New theme from a picture / video*, then change the `theme.json` it wrote. Or copy a folder in
+`web/themes/` and change it. Restart the terminal and it is in the list.
 
 | File | |
 |---|---|
-| `theme.json` | name, colours, and the title, font and length of the animation. Optional: `"mouse"`, what the mouse leaves behind (`ink`, `ripple`, `star`, `spark`, `ember`, each with a colour, see `web/mouse.js`); `"light": true` for dark text on a bright picture, with `"dim"`, the least glass (%) that keeps it readable |
+| `theme.json` | name, colours, and the title, font and length of the animation. Optional: `"mouse"`, what the mouse leaves behind (`ink`, `ripple`, `star`, `spark`, `ember`, each with a colour, see `web/mouse.js`); `"light": true` for dark text on a bright picture, with `"dim"`, the least glass (%) that keeps it readable; `"idle"`, a picture of the folder shown after five minutes without a key or the mouse |
 | `background.jpg` | the default background, any picture or video (name it in `theme.json`); other pictures in the folder show up in the gallery |
 | `intro.webm` | the start animation, any video; plays when the terminal opens and when you pick the theme |
 | `theme.glsl` | only if you draw them with code: `scene()` is the animation, `art()` the background |

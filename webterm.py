@@ -3,20 +3,51 @@ this file opens the window (WebView2) and runs the real programs behind it (ConP
 
   .venv\\Scripts\\pythonw webterm.py [command ...]     default: PowerShell
 """
-import glob, json, os, queue, shutil, subprocess, sys, threading, webbrowser
+import glob, json, os, queue, re, shutil, subprocess, sys, threading, webbrowser, winreg, _winapi
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if sys.stderr is None:  # pythonw has no console: keep errors somewhere
     sys.stdout = sys.stderr = open(os.path.join(HERE, "webterm.log"), "a", encoding="utf-8", buffering=1)
 
 import webview
+from webview.dom import DOMEventHandler
 from winpty import PtyProcess
 
-SHELL = ["powershell", "-NoLogo"]
+SHELLS = {"PowerShell": ["powershell", "-NoLogo"], "PowerShell 7": ["pwsh", "-NoLogo"], "cmd": ["cmd"], "WSL": ["wsl"]}  # the first: when none is chosen
 SETTINGS = os.path.join(HERE, "settings.json")
 WEB = os.path.join(HERE, "web")
 PICTURES = (".mp4", ".webm", ".jpg", ".jpeg", ".png", ".webp", ".gif")
 TYPES = {"intro": ("Video (*.mp4;*.webm)",), "bg": (f"Pictures and videos ({';'.join('*' + p for p in PICTURES)})",)}
+TYPES["theme"] = TYPES["bg"]
+
+
+def workshop():
+    """The video wallpapers of Wallpaper Engine on this machine, to make themes of: [{title, path, preview}].
+    web/my-workshop becomes a link to their folder, so that the page can show the previews."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
+            steam = winreg.QueryValueEx(key, "SteamPath")[0]
+        with open(os.path.join(steam, "steamapps", "libraryfolders.vdf"), encoding="utf-8") as f:
+            libraries = [p.replace("\\\\", "\\") for p in re.findall(r'"path"\s+"(.+)"', f.read())]
+        folder = next(filter(os.path.isdir, (os.path.join(p, "steamapps", "workshop", "content", "431960") for p in libraries)))
+        link = os.path.join(WEB, "my-workshop")
+        if os.path.lexists(link):
+            os.rmdir(link)  # takes the link away, not what it points to
+        _winapi.CreateJunction(folder, link)
+    except (OSError, StopIteration):  # no Steam, no Wallpaper Engine
+        return []
+    found = []
+    for path in glob.glob(os.path.join(folder, "*", "project.json")):
+        try:
+            with open(path, encoding="utf-8") as f:
+                item = json.load(f)
+            if item["type"].lower() == "video":  # a scene is not a picture: unpacking it is another tool
+                at = os.path.dirname(path)
+                found.append({"title": item["title"], "path": os.path.join(at, item["file"]),
+                              "preview": f"my-workshop/{os.path.basename(at)}/{item['preview']}"})
+        except (OSError, ValueError, KeyError, AttributeError):
+            pass
+    return found
 
 
 class Api:
@@ -38,15 +69,15 @@ class Api:
                 theme = themes[os.path.basename(folder)] = json.load(f)
             theme["pictures"] = sorted(n for n in os.listdir(folder) if n.lower().endswith(PICTURES)
                                        and n not in ("intro.webm", theme.get("intro", {}).get("extra")))
-        return {"settings": settings, "themes": themes}
+        return {"settings": settings, "themes": themes, "workshop": workshop(), "shells": [n for n, c in SHELLS.items() if shutil.which(c[0])]}
 
     def save(self, settings):
         with open(SETTINGS, "w", encoding="utf-8") as f:
             json.dump(settings, f, indent=1, ensure_ascii=False)
 
-    def start(self, pane, cols, rows, folder=None):
-        # the first pane runs the command of this window, the others a shell
-        command, self._command = self._command, SHELL
+    def start(self, pane, cols, rows, folder=None, shell=None):
+        # the first pane runs the command of this window, if it was given one; the others the shell chosen in the settings
+        command, self._command = self._command or SHELLS.get(shell) or SHELLS["PowerShell"], None
         # inherited when started from Windows Terminal, but this window is not Windows Terminal
         env = {k: v for k, v in os.environ.items() if k not in ("WT_SESSION", "WT_PROFILE_ID")}
         env.update(TERM="xterm-256color", COLORTERM="truecolor", WEBTERM="1")
@@ -104,9 +135,35 @@ class Api:
         chosen = webview.windows[0].create_file_dialog(webview.FileDialog.OPEN, file_types=TYPES[kind])
         if not chosen:
             return None
+        if kind == "theme":
+            return self.adopt(chosen[0])
         name = f"my-{os.path.basename(chosen[0])}"
         shutil.copy(chosen[0], os.path.join(WEB, "themes", theme, name) if kind == "bg" else os.path.join(WEB, name))
         return name
+
+    def adopt(self, path, name=None):
+        """A new theme folder my-<name> around a picture or video: a second name for the same file, or a copy when it
+        is on another drive. The page reads the colours from the picture and calls theme()."""
+        if not (path.lower().endswith(PICTURES) and os.path.isfile(path)):
+            return None
+        name = name or os.path.splitext(os.path.basename(path))[0]
+        slug = re.sub(r"[^\w-]+", "-", name).strip("-").lower() or "theme"
+        folder, n = f"my-{slug}", 1
+        while os.path.exists(os.path.join(WEB, "themes", folder)):
+            folder, n = f"my-{slug}-{n + 1}", n + 1
+        to = os.path.join(WEB, "themes", folder, os.path.basename(path))
+        os.makedirs(os.path.dirname(to))
+        try:
+            os.link(path, to)
+        except OSError:
+            shutil.copy(path, to)
+        return {"folder": folder, "file": os.path.basename(to), "name": name}
+
+    def theme(self, folder, theme):
+        """Writes the theme.json of a folder that adopt() made."""
+        if folder.startswith("my-") and os.path.basename(folder) == folder:
+            with open(os.path.join(WEB, "themes", folder, "theme.json"), "w", encoding="utf-8") as f:
+                json.dump(theme, f, indent=1, ensure_ascii=False)
 
     def open(self, url):
         if url.startswith(("https://", "http://")):  # links come from the program's output
@@ -114,11 +171,22 @@ class Api:
 
 
 def main():
-    command = sys.argv[1:] or list(SHELL)
-    command[0] = shutil.which(command[0]) or sys.exit(f"not found: {command[0]}")
-    webview.create_window("Glasspane", os.path.join(WEB, "index.html"), js_api=Api(command),
-                          width=1280, height=760, background_color="#0b1020", text_select=True)
-    webview.start(icon=os.path.join(WEB, "terminal.ico"))
+    command = sys.argv[1:]
+    if command:
+        command[0] = shutil.which(command[0]) or sys.exit(f"not found: {command[0]}")
+    window = webview.create_window("Glasspane", os.path.join(WEB, "index.html"), js_api=Api(command),
+                                   width=1280, height=760, background_color="#0b1020", text_select=True)
+
+    def dropped(event):  # a picture or video on the settings panel: a new theme
+        for file in event["dataTransfer"]["files"][:1]:
+            window.evaluate_js(f"api.adopt({json.dumps(file.get('pywebviewFullPath', ''))}).then(newTheme)")
+
+    def listen():
+        panel = window.dom.get_element("#panel")
+        panel.events.dragover += DOMEventHandler(lambda event: None, True)  # or the page does not get the drop
+        panel.events.drop += DOMEventHandler(dropped, True)
+
+    webview.start(listen, icon=os.path.join(WEB, "terminal.ico"))
     os._exit(0)  # Windows ends the programs together with their consoles
 
 

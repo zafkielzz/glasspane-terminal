@@ -9,8 +9,9 @@ html, body { margin: 0; height: 100%; background: #0b1020; overflow: hidden; col
 #mouse { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none }
 #intro { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .8s; pointer-events: none }
 .playing #intro { opacity: 1 }
-.playing :is(#bar, #gear, #panel) { opacity: 0 !important }
-.playing #tabs { opacity: .01 } /* not 0: Chromium does not clear a hidden WebGL canvas, old cursors would stay */
+:is(.playing, .away .idle) :is(#bar, #gear, #panel) { opacity: 0 !important }
+:is(.playing, .away .idle) #tabs { opacity: .01 } /* not 0: Chromium does not clear a hidden WebGL canvas, old cursors would stay */
+.idle :is(#tabs, #bar) { transition-duration: 3s } /* nobody is there: leave slowly, come back fast */
 
 .glass, .pane { background: rgb(var(--tint) / var(--dim)); backdrop-filter: blur(var(--blur)) saturate(130%); border: 1px solid rgb(var(--line) / .12); border-radius: 12px }
 
@@ -30,10 +31,13 @@ body { display: flex; flex-direction: column }
 #bar { position: relative; display: flex; gap: 4px; padding: 0 8px 8px; transition: opacity 1s }
 #bar button { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 12px; background: rgb(var(--tint) / .6) }
 #bar button[aria-selected=true] { border-color: var(--accent); background: rgb(var(--tint) / .9) }
+#bar button[data-news] { border-color: var(--accent); box-shadow: inset 0 -3px var(--accent) } /* a command ended in this tab */
+#bar button[data-news=fail] { border-color: var(--fail); box-shadow: inset 0 -3px var(--fail) }
 
-button, select { font: inherit; color: inherit; background: rgb(var(--line) / .08); border: 1px solid rgb(var(--line) / .18); border-radius: 7px; padding: 5px 8px; cursor: pointer }
+button, select, input[type=text] { font: inherit; color: inherit; background: rgb(var(--line) / .08); border: 1px solid rgb(var(--line) / .18); border-radius: 7px; padding: 5px 8px; cursor: pointer }
 option { background: #1b2030 }
 .light { --line: 0 0 0 }
+input[type=text] { cursor: text }
 .light option { background: rgb(var(--tint)) }
 :focus-visible { outline: 2px solid var(--accent) }
 input { accent-color: var(--accent) }
@@ -43,10 +47,10 @@ input { accent-color: var(--accent) }
 #panel label { display: grid; gap: 4px }
 #panel .check { display: flex; align-items: center; gap: 7px }
 #panel .row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px }
-#gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 4px }
-#gallery button { padding: 0; aspect-ratio: 16/9; overflow: hidden; border-width: 2px }
-#gallery button[aria-pressed=true] { border-color: var(--accent) }
-#gallery :is(img, video) { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none }
+.gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 4px }
+.gallery button { padding: 0; aspect-ratio: 16/9; overflow: hidden; border-width: 2px }
+.gallery button[aria-pressed=true] { border-color: var(--accent) }
+.gallery :is(img, video) { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none }
 #move { --dim: .88; --blur: 18px; color: inherit; padding: 14px; min-width: 260px }
 #move::backdrop { background: #0006 }
 #move p { margin: 0 0 10px }

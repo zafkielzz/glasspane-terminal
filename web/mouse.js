@@ -92,7 +92,7 @@ function blot(colour) {  // a feathered shape: many faint circles around a middl
 let marks = [], last = {}, seen = 0  // last: where each effect left its last mark; seen: when the mouse last moved
 const still = matchMedia('(prefers-reduced-motion: reduce)')
 
-function mouseEffects(effects = {}, x, y) {
+function mouseEffects(effects = {}, x, y, sweep = 0) {  // sweep: ms from the first mark of this step to the last
   const now = performance.now()
   if (still.matches || now - seen > 200) last = {}  // after a pause a new path starts
   seen = now
@@ -105,12 +105,19 @@ function mouseEffects(effects = {}, x, y) {
     last[name] = { x, y, now }
     if (speed < (effect.speed || 0)) continue
     for (let i = 1; i <= steps; i++) {
-      const m = { name, colour, born: now, x: from.x + dx * i / steps, y: from.y + dy * i / steps, fromX: from.x + dx * (i - 1) / steps, fromY: from.y + dy * (i - 1) / steps }
+      const m = { name, colour, born: now + sweep * i / steps, x: from.x + dx * i / steps, y: from.y + dy * i / steps, fromX: from.x + dx * (i - 1) / steps, fromY: from.y + dy * (i - 1) / steps }
       if (!marks.length) requestAnimationFrame(drawMarks)
       marks.push(Object.assign(m, effect.add(m, speed)))
     }
   }
   marks = marks.slice(-300)
+}
+
+function burst(effects, x, toX, y) {  // a quick stroke nobody drew, along a line of the window: a command has failed
+  seen = 0
+  mouseEffects(effects, x, y)
+  mouseEffects(effects, toX, y, 350)
+  seen = 0  // the mouse does not go on from here
 }
 
 function drawMarks(now) {
@@ -119,6 +126,7 @@ function drawMarks(now) {
   g.clearRect(0, 0, w, h)
   marks = marks.filter(m => now - m.born < EFFECTS[m.name].life)
   for (const m of marks) {
+    if (now < m.born) continue
     g.setTransform(sharp, 0, 0, sharp, m.x * sharp, m.y * sharp)
     g.fillStyle = g.strokeStyle = m.colour
     EFFECTS[m.name].draw(g, m, Math.max(now - m.born, 0) / EFFECTS[m.name].life)
