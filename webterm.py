@@ -3,7 +3,7 @@ this file opens the window (WebView2) and runs the real programs behind it (ConP
 
   .venv\\Scripts\\pythonw webterm.py [command ...]     default: PowerShell
 """
-import glob, json, os, queue, re, shutil, subprocess, sys, threading, webbrowser, winreg, _winapi
+import array, ctypes, glob, json, os, queue, re, shutil, subprocess, sys, threading, webbrowser, winreg
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if sys.stderr is None:  # pythonw has no console: keep errors somewhere
@@ -23,28 +23,29 @@ TYPES["theme"] = TYPES["bg"]
 
 def workshop():
     """The video wallpapers of Wallpaper Engine on this machine, to make themes of: [{title, path, preview}].
-    web/my-workshop becomes a link to their folder, so that the page can show the previews."""
+    The previews are copied to web/my-previews: the page can only show files inside web/."""
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
             steam = winreg.QueryValueEx(key, "SteamPath")[0]
         with open(os.path.join(steam, "steamapps", "libraryfolders.vdf"), encoding="utf-8") as f:
             libraries = [p.replace("\\\\", "\\") for p in re.findall(r'"path"\s+"(.+)"', f.read())]
         folder = next(filter(os.path.isdir, (os.path.join(p, "steamapps", "workshop", "content", "431960") for p in libraries)))
-        link = os.path.join(WEB, "my-workshop")
-        if os.path.lexists(link):
-            os.rmdir(link)  # takes the link away, not what it points to
-        _winapi.CreateJunction(folder, link)
     except (OSError, StopIteration):  # no Steam, no Wallpaper Engine
         return []
-    found = []
+    old, previews, found = os.path.join(WEB, "my-workshop"), os.path.join(WEB, "my-previews"), []
+    if os.path.isjunction(old):  # one day of this program linked to the folder: deleting web/ could have emptied it
+        os.rmdir(old)
+    os.makedirs(previews, exist_ok=True)
     for path in glob.glob(os.path.join(folder, "*", "project.json")):
         try:
             with open(path, encoding="utf-8") as f:
                 item = json.load(f)
             if item["type"].lower() == "video":  # a scene is not a picture: unpacking it is another tool
                 at = os.path.dirname(path)
-                found.append({"title": item["title"], "path": os.path.join(at, item["file"]),
-                              "preview": f"my-workshop/{os.path.basename(at)}/{item['preview']}"})
+                preview = os.path.basename(at) + os.path.splitext(item["preview"])[1]
+                if not os.path.exists(os.path.join(previews, preview)):
+                    shutil.copy(os.path.join(at, item["preview"]), os.path.join(previews, preview))
+                found.append({"title": item["title"], "path": os.path.join(at, item["file"]), "preview": f"my-previews/{preview}"})
         except (OSError, ValueError, KeyError, AttributeError):
             pass
     return found
@@ -54,7 +55,7 @@ class Api:
     """Called from the page as pywebview.api.<name>(). `pane` is the number the page gave a terminal."""
 
     def __init__(self, command):
-        self._command, self._ptys, self._out = command, {}, queue.Queue()
+        self._command, self._ptys, self._out, self._ear = command, {}, queue.Queue(), None
 
     def load(self):
         try:
@@ -119,7 +120,8 @@ class Api:
         self._ptys[pane].close(force=True)
 
     def window(self, folder=None):
-        subprocess.Popen([sys.executable, os.path.abspath(__file__)], cwd=self._folder(folder))
+        # Glasspane.exe (make_release.ps1) is the program itself; from the sources, Python needs the file
+        subprocess.Popen([sys.executable] + [os.path.abspath(__file__)] * (not getattr(sys, "frozen", False)), cwd=self._folder(folder))
 
     def fullscreen(self):
         webview.windows[0].toggle_fullscreen()
@@ -165,6 +167,36 @@ class Api:
             with open(os.path.join(WEB, "themes", folder, "theme.json"), "w", encoding="utf-8") as f:
                 json.dump(theme, f, indent=1, ensure_ascii=False)
 
+    def listen(self, on):
+        """Starts and stops telling the page how loud the bass is in what the machine plays: beat(0..1), about 45 times
+        a second while there is sound. False: it cannot (the library is missing, nothing to listen to)."""
+        if self._ear:
+            self._ear[1].close()
+            self._ear[0].terminate()
+            self._ear = None
+        if not on:
+            return True
+        try:
+            import pyaudiowpatch as pyaudio  # here: a window without music does not need it
+            ear = pyaudio.PyAudio()
+            device = ear.get_default_wasapi_loopback()  # shortcut: the speakers of this moment; other ones later need the box ticked again
+        except (ImportError, OSError, LookupError):
+            return False
+        channels, low = device["maxInputChannels"], 0.0
+
+        def heard(data, frames, when, status):
+            nonlocal low
+            energy = 0.0
+            for sample in array.array("h", data)[::channels]:
+                low += .02 * (sample - low)  # lets through what is below about 150 Hz
+                energy += low * low
+            webview.windows[0].evaluate_js(f"beat({(energy / frames) ** .5 / 32768:.4f})")
+            return None, pyaudio.paContinue
+
+        self._ear = ear, ear.open(format=pyaudio.paInt16, channels=channels, rate=int(device["defaultSampleRate"]), input=True,
+                                  input_device_index=device["index"], frames_per_buffer=1024, stream_callback=heard)
+        return True
+
     def open(self, url):
         if url.startswith(("https://", "http://")):  # links come from the program's output
             webbrowser.open(url)
@@ -174,6 +206,7 @@ def main():
     command = sys.argv[1:]
     if command:
         command[0] = shutil.which(command[0]) or sys.exit(f"not found: {command[0]}")
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Glasspane")  # or the taskbar shows Python's icon, not the window's
     window = webview.create_window("Glasspane", os.path.join(WEB, "index.html"), js_api=Api(command),
                                    width=1280, height=760, background_color="#0b1020", text_select=True)
 

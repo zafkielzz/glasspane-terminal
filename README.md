@@ -11,7 +11,9 @@ animation, and a theme is just a folder, so it is easy to make your own.
   the picture. With Wallpaper Engine on the machine, its video wallpapers are listed there too. Only one plain theme is
   included, without pictures or a start animation; the backgrounds in the demo are linked below.
 - **A background to look at**: after five quiet minutes the glass fades and only the background is left, until you touch a key
-  or something is printed. A video background can play its sound. Both are in the settings panel.
+  or something is printed. A video background can play its sound. *Rain on the glass* puts drops over any picture: each one
+  is a small lens that shows the background upside down. *Background moves with the music* lets it follow the bass of
+  what the machine plays. All of them are in the settings panel.
 - **Panes and tabs**: three layouts, move a pane to another tab, zoom one pane while the others keep running as live miniatures.
 - Real programs through ConPTY, text drawn on the GPU by [xterm.js](https://xtermjs.org). English and Vietnamese.
 
@@ -30,6 +32,9 @@ python -m venv .venv
 `pythonw webterm.py <command ...>` starts another program in the first pane. The settings panel has the shell of new
 panes (PowerShell, PowerShell 7, cmd, WSL: the ones on the machine) and the font.
 
+To give Glasspane to somebody without Python: `.venv\Scripts\pip install pyinstaller`, then `.\make_release.ps1` makes
+`dist\Glasspane.zip` (Glasspane.exe and all it needs; only the files of this repository go in).
+
 Optional: add this line to your PowerShell profile (`notepad $PROFILE`). New panes then open in the current folder, and the
 terminal answers to your commands: one that fails flashes its pane and gets the theme's mouse effect along its line; a long one
 (over 10 seconds) that ends in another tab marks that tab.
@@ -40,7 +45,8 @@ terminal answers to your commands: one that fails flashes its pane and gets the 
 
 ## Shortcuts
 
-All with Ctrl+Shift. **F1** shows this list in the terminal.
+All with Ctrl+Shift. **F1** shows this list in the terminal. One more, without Shift: **Ctrl+F** finds a text in what the
+pane has printed (Enter and Shift+Enter: the next and the one before, Esc: done).
 
 | Panes | | Tabs, windows | | Other | |
 |---|---|---|---|---|---|

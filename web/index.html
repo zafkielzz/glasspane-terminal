@@ -7,6 +7,7 @@
 <body class="playing">
 <div id="bg"></div>
 <canvas id="mouse"></canvas>
+<canvas id="rain" hidden></canvas>
 <main id="tabs"></main>
 <nav id="bar" hidden></nav>
 <video id="intro" muted autoplay hidden></video>
@@ -22,6 +23,8 @@
   <button type="button" data-pick="bg">Add a picture / video…</button>
   <label class="check"><input name="shuffle" type="checkbox"> Change the background every 10 minutes</label>
   <label class="check"><input name="parallax" type="checkbox"> Background follows the mouse a little</label>
+  <label class="check"><input name="rain" type="checkbox"> Rain on the glass</label>
+  <label class="check"><input name="music" type="checkbox"> Background moves with the music</label>
   <label class="check"><input name="away" type="checkbox"> Only the background after 5 quiet minutes</label>
   <label>Sound of a video background <input name="sound" type="range" min="0" max="100"></label>
   <label>Glass darkness <input name="dim" type="range" min="0" max="95"></label>
@@ -33,18 +36,21 @@
   <label>Start animation
     <select name="intro"><option value="theme">From the theme</option><option value="file">My video</option><option value="off">Off</option></select></label>
   <div class="row"><button type="button" data-pick="intro">Choose a video…</button><button type="button" id="preview">▶ Preview</button></div>
-  <details id="shortcuts"><summary>Shortcuts (Ctrl+Shift+…)</summary><dl id="keys"></dl></details>
+  <details id="shortcuts"><summary>Shortcuts (Ctrl+Shift+…)</summary><dl id="keys"></dl><p>Ctrl+F: find in what the pane has printed</p></details>
 </form>
 
 <dialog id="move" class="glass" aria-labelledby="move-title"><p id="move-title">Move this pane to:</p><div id="move-to"></div></dialog>
 <div id="toast" class="glass" role="status"></div>
+<form id="find" class="glass" hidden><input name="text" type="text" placeholder="Find" aria-label="Find" spellcheck="false"><output name="count"></output></form>
 
 <script src="xterm/xterm.js"></script>
 <script src="xterm/addon-fit.js"></script>
 <script src="xterm/addon-webgl.js"></script>
 <script src="xterm/addon-unicode11.js"></script>
+<script src="xterm/addon-search.js"></script>
 <script src="vi.js"></script>
 <script src="mouse.js"></script>
+<script src="rain.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

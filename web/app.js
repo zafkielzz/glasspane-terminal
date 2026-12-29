@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id)
 const tr = text => (set.lang || navigator.language).startsWith('vi') && VI[text] || text
-const set = { theme: '', bg: '', shuffle: false, parallax: true, away: true, sound: 0, dim: 55, blur: 2, font: 15, fontname: '', shell: '', intro: 'theme', introfile: '', lang: '' }  // lang: 'vi' or 'en', only in settings.json; empty: as Windows
+const set = { theme: '', bg: '', shuffle: false, parallax: true, rain: false, music: false, away: true, sound: 0, dim: 55, blur: 2, font: 15, fontname: '', shell: '', intro: 'theme', introfile: '', lang: '' }  // lang: 'vi' or 'en', only in settings.json; empty: as Windows
 let api, themes, shown, colours  // shown: the theme on the screen; themes: theme.json of each + its pictures; colours: the xterm.js theme
 
 // ---- look: theme, background, start animation
@@ -61,6 +61,8 @@ function look() {
   root.setProperty('--fg', c.light ? c.fg : '#f4f6ff')
   document.documentElement.classList.toggle('light', !!c.light)
   document.documentElement.classList.toggle('away', set.away)
+  rain(set.rain)
+  listen()
   for (const el of $('bg').children) sound(el)
   const names = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
   const ansi = c.ansi.map((v, i) => [i < 8 ? names[i] : 'bright' + names[i - 8][0].toUpperCase() + names[i - 8].slice(1), v])
@@ -78,6 +80,23 @@ function look() {
 }
 
 const fontFamily = () => `"${set.fontname.replaceAll('"', '')}", "Cascadia Mono", Consolas, "Segoe UI Symbol", monospace`  // a name nobody has: the next one
+// the background moves with the bass of what the machine plays; webterm.py listens and calls beat()
+let listening = false, usual = 0, beatEnd  // usual: how loud the bass has been lately
+async function listen() {
+  if (set.music === listening) return
+  listening = set.music
+  if (await api.listen(set.music)) return
+  $('panel').elements.music.checked = false
+  change('music', false)
+  toast('The sound of this machine cannot be heard')
+}
+function beat(level) {
+  usual += (level - usual) * .05
+  document.documentElement.style.setProperty('--beat', Math.max(0, Math.min(1, (level - usual) / (usual + .003))).toFixed(2))
+  clearTimeout(beatEnd)
+  beatEnd = setTimeout(() => document.documentElement.style.setProperty('--beat', 0), 200)  // silence sends nothing
+}
+
 const contrast = () => themes[theme()].light ? 4.5 : 1  // programs print colours for a dark terminal: xterm.js darkens them on paper
 const playing = () => document.body.classList.contains('playing')
 function playIntro() {
@@ -321,6 +340,8 @@ async function newPane(folder = pane()?.folder) {
   p.fit = new FitAddon.FitAddon()
   term.loadAddon(p.fit)
   term.loadAddon(new Unicode11Addon.Unicode11Addon())
+  term.loadAddon(p.search = new SearchAddon.SearchAddon())
+  p.search.onDidChangeResults(({ resultIndex, resultCount }) => { if (p === pane()) $('find').elements.count.value = resultCount ? `${resultIndex + 1}/${resultCount}` : '0' })
   term.unicode.activeVersion = '11'
   term.open(box)
   try {  // draw the text on the GPU; without it xterm.js falls back to page elements
@@ -428,6 +449,27 @@ async function send(p, text) {  // one call at a time: pywebview runs every call
   p.sending = false
 }
 
+// ---- find in what the active pane has printed: Ctrl+F, then Enter and Shift+Enter go on, Escape ends
+
+function find(by) {  // 1 the next place, -1 the one before, 0 the text has changed: the nearest
+  const c = themes[theme()], text = $('find').elements.text.value
+  const marks = { matchBackground: c.ansi[0], matchBorder: c.ansi[8], matchOverviewRuler: c.accent, activeMatchBackground: c.ansi[0], activeMatchBorder: c.accent, activeMatchColorOverviewRuler: c.accent }
+  if (!text) $('find').elements.count.value = ''
+  pane().search[by < 0 ? 'findPrevious' : 'findNext'](text, { decorations: marks, incremental: !by })
+}
+function toggleFind(open) {
+  $('find').hidden = !open
+  if (open) return $('find').elements.text.select()
+  for (const p of allPanes()) p.search.clearDecorations()
+  pane()?.term.focus()
+}
+$('find').oninput = () => find(0)
+$('find').onsubmit = e => e.preventDefault()
+$('find').onkeydown = e => {
+  if (e.key === 'Enter') find(e.shiftKey ? -1 : 1)
+  if (e.key === 'Escape') toggleFind(false)
+}
+
 // ---- keys, the same as in kitty
 
 const step = (list, item, by) => list[(list.indexOf(item) + by + list.length) % list.length]
@@ -483,6 +525,12 @@ document.addEventListener('keydown', e => {
     e.preventDefault()
     e.stopPropagation()
     return nextTab(e.shiftKey ? -1 : 1)
+  }
+  // Ctrl+F finds; a program that fills the screen (vim, less) has nothing printed above and gets the key itself
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyF' && pane()?.term.buffer.active.type === 'normal') {
+    e.preventDefault()
+    e.stopPropagation()
+    return toggleFind(true)
   }
   if (!e.ctrlKey || !e.shiftKey || e.altKey || e.metaKey) return
   const nth = /^Digit([1-9])$/.exec(e.code)
