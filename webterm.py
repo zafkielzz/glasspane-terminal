@@ -3,7 +3,8 @@ this file opens the window (WebView2) and runs the real programs behind it (ConP
 
   .venv\\Scripts\\pythonw webterm.py [command ...]     default: PowerShell
 """
-import array, ctypes, glob, json, os, queue, re, shutil, subprocess, sys, threading, webbrowser, winreg
+import ctypes, glob, json, os, queue, re, shutil, subprocess, sys, threading, time, webbrowser, winreg
+from ctypes import wintypes
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if sys.stderr is None:  # pythonw has no console: keep errors somewhere
@@ -51,11 +52,23 @@ def workshop():
     return found
 
 
+class FileOperation(ctypes.Structure):  # SHFILEOPSTRUCTW
+    _fields_ = [("hwnd", wintypes.HWND), ("func", wintypes.UINT), ("source", wintypes.LPCWSTR), ("to", wintypes.LPCWSTR), ("flags", wintypes.WORD),
+                ("aborted", wintypes.BOOL), ("names", wintypes.LPVOID), ("title", wintypes.LPCWSTR)]
+
+
+def recycle(path):
+    """Moves a file to the recycle bin, without a question. False: it is still there."""
+    # FO_DELETE; FOF_SILENT, NOCONFIRMATION, ALLOWUNDO, NOERRORUI, WANTNUKEWARNING (asks when there is no bin)
+    ctypes.windll.shell32.SHFileOperationW(ctypes.byref(FileOperation(func=3, source=path + "\0", flags=0x4454)))
+    return not os.path.exists(path)
+
+
 class Api:
     """Called from the page as pywebview.api.<name>(). `pane` is the number the page gave a terminal."""
 
     def __init__(self, command):
-        self._command, self._ptys, self._out, self._ear = command, {}, queue.Queue(), None
+        self._command, self._ptys, self._out = command, {}, queue.Queue()
 
     def load(self):
         try:
@@ -71,6 +84,12 @@ class Api:
             theme["pictures"] = sorted(n for n in os.listdir(folder) if n.lower().endswith(PICTURES)
                                        and n not in ("intro.webm", theme.get("intro", {}).get("extra")))
         return {"settings": settings, "themes": themes, "workshop": workshop(), "shells": [n for n, c in SHELLS.items() if shutil.which(c[0])]}
+
+    def fonts(self):
+        import clr  # comes with pywebview; here: only the settings panel asks
+        clr.AddReference("System.Drawing")
+        from System.Drawing.Text import InstalledFontCollection
+        return [family.Name for family in InstalledFontCollection().Families]
 
     def save(self, settings):
         with open(SETTINGS, "w", encoding="utf-8") as f:
@@ -143,6 +162,22 @@ class Api:
         shutil.copy(chosen[0], os.path.join(WEB, "themes", theme, name) if kind == "bg" else os.path.join(WEB, name))
         return name
 
+    def remove(self, theme, name):
+        """A background of a theme goes to the recycle bin; not the one its theme.json names."""
+        folder = os.path.join(WEB, "themes", theme)
+        path = os.path.join(folder, name)
+        if os.path.basename(theme) != theme or os.path.basename(name) != name or not name.lower().endswith(PICTURES) or not os.path.isfile(path):
+            return False
+        with open(os.path.join(folder, "theme.json"), encoding="utf-8") as f:
+            named = json.load(f)
+        if name in (named.get("background"), named.get("idle")):
+            return False
+        for _ in range(20):  # the page has just stopped showing it: the file may be open a moment longer
+            if recycle(path):
+                return True
+            time.sleep(.1)
+        return False
+
     def adopt(self, path, name=None):
         """A new theme folder my-<name> around a picture or video: a second name for the same file, or a copy when it
         is on another drive. The page reads the colours from the picture and calls theme()."""
@@ -166,36 +201,6 @@ class Api:
         if folder.startswith("my-") and os.path.basename(folder) == folder:
             with open(os.path.join(WEB, "themes", folder, "theme.json"), "w", encoding="utf-8") as f:
                 json.dump(theme, f, indent=1, ensure_ascii=False)
-
-    def listen(self, on):
-        """Starts and stops telling the page how loud the bass is in what the machine plays: beat(0..1), about 45 times
-        a second while there is sound. False: it cannot (the library is missing, nothing to listen to)."""
-        if self._ear:
-            self._ear[1].close()
-            self._ear[0].terminate()
-            self._ear = None
-        if not on:
-            return True
-        try:
-            import pyaudiowpatch as pyaudio  # here: a window without music does not need it
-            ear = pyaudio.PyAudio()
-            device = ear.get_default_wasapi_loopback()  # shortcut: the speakers of this moment; other ones later need the box ticked again
-        except (ImportError, OSError, LookupError):
-            return False
-        channels, low = device["maxInputChannels"], 0.0
-
-        def heard(data, frames, when, status):
-            nonlocal low
-            energy = 0.0
-            for sample in array.array("h", data)[::channels]:
-                low += .02 * (sample - low)  # lets through what is below about 150 Hz
-                energy += low * low
-            webview.windows[0].evaluate_js(f"beat({(energy / frames) ** .5 / 32768:.4f})")
-            return None, pyaudio.paContinue
-
-        self._ear = ear, ear.open(format=pyaudio.paInt16, channels=channels, rate=int(device["defaultSampleRate"]), input=True,
-                                  input_device_index=device["index"], frames_per_buffer=1024, stream_callback=heard)
-        return True
 
     def open(self, url):
         if url.startswith(("https://", "http://")):  # links come from the program's output

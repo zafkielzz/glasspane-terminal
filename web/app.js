@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id)
 const tr = text => (set.lang || navigator.language).startsWith('vi') && VI[text] || text
-const set = { theme: '', bg: '', shuffle: false, parallax: true, rain: false, music: false, away: true, sound: 0, dim: 55, blur: 2, font: 15, fontname: '', shell: '', intro: 'theme', introfile: '', lang: '' }  // lang: 'vi' or 'en', only in settings.json; empty: as Windows
+const set = { theme: '', bg: '', shuffle: false, parallax: true, rain: false, away: true, sound: 0, dim: 55, blur: 2, ink: '', edge: true, font: 15, fontname: '', shell: '', intro: 'theme', introfile: '', lang: '' }  // ink: the text colour, empty: of the theme; lang: 'vi' or 'en', only in settings.json; empty: as Windows
 let api, themes, shown, colours  // shown: the theme on the screen; themes: theme.json of each + its pictures; colours: the xterm.js theme
 
 // ---- look: theme, background, start animation
@@ -19,13 +19,21 @@ function picture(name, src) {
   return el
 }
 
+const ready = el => el?.tagName === 'VIDEO' ? el.readyState > 1 : el?.complete && el.naturalWidth  // has something to draw
+function drop(el) {  // a video without a source gives its decoder and its file back at once, not some day
+  el.removeAttribute('src')
+  el.load?.()
+  el.remove()
+}
+
 const sound = video => Object.assign(video, { muted: !+set.sound, volume: set.sound / 100 })  // of the background; a picture does not mind
 
 function showBackground(name) {
   const { pictures, background = pictures[0] } = themes[theme()]
-  if (!pictures.includes(name)) name = background
-  for (const b of $('gallery').children) b.setAttribute('aria-pressed', b.dataset.name === name)
-  if (!name) return $('bg').replaceChildren()  // a theme without pictures: only its colours
+  if (set.bg === 'off') name = ''
+  else if (!pictures.includes(name)) name = background
+  for (const b of $('gallery').querySelectorAll('[data-name]')) b.setAttribute('aria-pressed', b.dataset.name === (name || 'off'))
+  if (!name) return [...$('bg').children].forEach(drop)  // turned off, or a theme without pictures: only its colours
   const src = url(name)
   if ($('bg').lastElementChild?.getAttribute('src') === src) return
   const el = picture(name, src)
@@ -33,22 +41,48 @@ function showBackground(name) {
   sound(el)
   el.onload = el.onloadeddata = () => {  // fade over the old one, then drop it
     el.classList.add('on')
-    setTimeout(() => { while (el.previousElementSibling) el.previousElementSibling.remove() }, 900)
+    suggest()
+    setTimeout(() => { while (el.previousElementSibling) drop(el.previousElementSibling) }, 900)
   }
   el.onerror = () => el.remove()
   $('bg').append(el)
 }
 
-function fillGallery() {
-  $('gallery').replaceChildren(...themes[theme()].pictures.map(name => {
-    const b = document.createElement('button')
+function fillGallery() {  // empty while the panel is closed: every video in it holds a decoder and its pictures
+  $('gallery').querySelectorAll('img, video').forEach(drop)
+  const { pictures, background, idle } = themes[theme()], src = $('bg').lastElementChild?.getAttribute('src')
+  $('gallery').replaceChildren(...($('panel').hidden ? [] : pictures).map(name => {
+    const box = document.createElement('div'), b = document.createElement('button')
     b.type = 'button'
     b.title = name
     b.dataset.name = name
+    b.setAttribute('aria-pressed', url(name) === src)
     b.append(picture(name, url(name)))
     b.onclick = () => change('bg', name)
-    return b
+    box.append(b)
+    if (name === background || name === idle) return box  // theme.json names these two
+    const x = Object.assign(document.createElement('button'), { type: 'button', className: 'delete', textContent: '×', title: tr('Delete'), ariaLabel: `${tr('Delete')} ${name}` })
+    x.onclick = () => removePicture(name)
+    box.append(x)
+    return box
   }))
+  if (!$('gallery').children.length) return
+  const off = Object.assign(document.createElement('button'), { type: 'button', textContent: tr('Off'), onclick: () => change('bg', 'off') })
+  off.dataset.name = 'off'
+  off.setAttribute('aria-pressed', set.bg === 'off')
+  $('gallery').prepend(off)
+}
+async function removePicture(name) {
+  const folder = theme(), { pictures } = themes[folder], src = url(name)
+  pictures.splice(pictures.indexOf(name), 1)
+  if (set.bg === name) set.bg = ''
+  for (const el of $('bg').children) if (el.getAttribute('src') === src) drop(el)  // Windows does not delete a file somebody reads
+  fillGallery()
+  change('bg', set.bg)
+  if (await api.remove(folder, name)) return toast('Moved to the recycle bin')
+  pictures.push(name)
+  fillGallery()
+  toast('This file cannot be deleted')
 }
 
 function look() {
@@ -61,13 +95,14 @@ function look() {
   root.setProperty('--fg', c.light ? c.fg : '#f4f6ff')
   document.documentElement.classList.toggle('light', !!c.light)
   document.documentElement.classList.toggle('away', set.away)
+  document.documentElement.classList.toggle('edge', set.edge)
   rain(set.rain)
-  listen()
   for (const el of $('bg').children) sound(el)
   const names = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
   const ansi = c.ansi.map((v, i) => [i < 8 ? names[i] : 'bright' + names[i - 8][0].toUpperCase() + names[i - 8].slice(1), v])
   // clear, but not black: the WebGL renderer fills link cells with this colour and drops the 00
-  colours = { ...Object.fromEntries(ansi), background: c.bg + '00', foreground: c.fg, cursor: c.accent, selectionBackground: c.accent + '66' }
+  colours = { ...Object.fromEntries(ansi), background: c.bg + '00', foreground: set.ink || c.fg, cursor: c.accent, selectionBackground: c.accent + '66' }
+  $('panel').elements.ink.value = set.ink || c.fg
   for (const p of allPanes()) {
     p.term.options.theme = colours
     p.term.options.minimumContrastRatio = contrast()
@@ -80,23 +115,6 @@ function look() {
 }
 
 const fontFamily = () => `"${set.fontname.replaceAll('"', '')}", "Cascadia Mono", Consolas, "Segoe UI Symbol", monospace`  // a name nobody has: the next one
-// the background moves with the bass of what the machine plays; webterm.py listens and calls beat()
-let listening = false, usual = 0, beatEnd  // usual: how loud the bass has been lately
-async function listen() {
-  if (set.music === listening) return
-  listening = set.music
-  if (await api.listen(set.music)) return
-  $('panel').elements.music.checked = false
-  change('music', false)
-  toast('The sound of this machine cannot be heard')
-}
-function beat(level) {
-  usual += (level - usual) * .05
-  document.documentElement.style.setProperty('--beat', Math.max(0, Math.min(1, (level - usual) / (usual + .003))).toFixed(2))
-  clearTimeout(beatEnd)
-  beatEnd = setTimeout(() => document.documentElement.style.setProperty('--beat', 0), 200)  // silence sends nothing
-}
-
 const contrast = () => themes[theme()].light ? 4.5 : 1  // programs print colours for a dark terminal: xterm.js darkens them on paper
 const playing = () => document.body.classList.contains('playing')
 function playIntro() {
@@ -121,19 +139,58 @@ addEventListener('mousemove', e => {
   if (themes && !playing()) mouseEffects(themes[theme()].mouse, e.clientX, e.clientY)
 })
 setInterval(() => {
-  if (!set.shuffle || idle()) return
-  const names = [...$('gallery').children].map(b => b.dataset.name).filter(n => url(n) !== $('bg').lastElementChild?.getAttribute('src'))
+  if (!set.shuffle || set.bg === 'off' || idle() || document.hidden) return
+  const names = themes[theme()].pictures.filter(n => url(n) !== $('bg').lastElementChild?.getAttribute('src'))
   if (names.length) showBackground(names[Math.floor(Math.random() * names.length)])
 }, 600000)
 setInterval(() => { if (shown && shown !== theme()) { fillGallery(); look() } }, 60000)  // day turns to night
 
+// ---- text colours that stand out from the background: calculated from its pixels, as the glass shows them
+
+function lab([r, g, b]) {  // sRGB to OKLab, where distance is how different two colours look
+  ;[r, g, b] = [r, g, b].map(v => (v /= 255) > .04045 ? ((v + .055) / 1.055) ** 2.4 : v / 12.92)
+  const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b)
+  return [.2104542553 * l + .793617785 * m - .0040720468 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .808675766 * s]
+}
+function inksFor(el, c, dim) {  // the four best, each of another hue
+  const g = small(el, c.bg_center), tint = [1, 3, 5].map(i => parseInt(c.bg.slice(i, i + 2), 16)), px = g.getImageData(0, 0, 64, 36).data, seen = [], found = []
+  for (let i = 0; i < px.length; i += 16) seen.push(lab(tint.map((t, k) => t * dim + px[i + k] * (1 - dim))))
+  for (let hue = 0; hue < 360; hue += 15) for (const chroma of [.05, .13]) {
+    g.fillStyle = `oklch(${c.light ? .35 : .9} ${chroma} ${hue})`  // on the side of the theme: the edge of the text and the colours of programs are made for it
+    g.fillRect(0, 0, 1, 1)
+    const rgb = [...g.getImageData(0, 0, 1, 1).data.subarray(0, 3)], [l, a, b] = lab(rgb)
+    const far = seen.map(p => Math.hypot(p[0] - l, p[1] - a, p[2] - b)).sort((x, y) => x - y)
+    found.push({ hue, score: far[Math.floor(far.length / 10)], colour: '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('') })  // how it does in the worst tenth of the picture
+  }
+  const best = []
+  for (const f of found.sort((x, y) => y.score - x.score)) if (best.length < 4 && best.every(b => Math.abs((b.hue - f.hue + 540) % 360 - 180) >= 45)) best.push(f)
+  return best
+}
+function suggest() {
+  const el = $('bg').lastElementChild
+  if ($('panel').hidden || el && !ready(el)) return  // showBackground() asks again when it is loaded
+  $('inks').replaceChildren(...inksFor(el, themes[theme()], getComputedStyle(document.documentElement).getPropertyValue('--dim')).map(({ colour }) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Aa', title: colour, ariaLabel: `${tr('Text colour')} ${colour}` })
+    b.style.color = colour
+    b.onclick = () => change('ink', colour)
+    return b
+  }))
+}
+
 // ---- a new theme around a picture or video: its colours are read from the picture
+
+function small(el, under = '#000') {  // a picture, a frame of a video or only a colour, on a canvas of 64 x 36
+  const g = Object.assign(document.createElement('canvas'), { width: 64, height: 36 }).getContext('2d', { willReadFrequently: true })
+  g.fillStyle = under
+  g.fillRect(0, 0, 64, 36)
+  if (el) g.drawImage(el, 0, 0, 64, 36)
+  return g
+}
 
 // The hue most of the vivid pixels have tints the glass, the text and the accent; red, green... stay themselves.
 // shortcut: always light text on dark glass, a bright picture is dimmed by the glass; add "light" by hand, or here when asked for.
 function coloursOf(el) {
-  const g = Object.assign(document.createElement('canvas'), { width: 64, height: 36 }).getContext('2d'), hues = Array(36).fill(0)
-  g.drawImage(el, 0, 0, 64, 36)
+  const g = small(el), hues = Array(36).fill(0)
   const px = g.getImageData(0, 0, 64, 36).data
   for (let i = 0; i < px.length; i += 4) {
     const [r, gr, b] = px.subarray(i, i + 3), max = Math.max(r, gr, b), d = max - Math.min(r, gr, b)
@@ -168,6 +225,7 @@ function awake() {
   document.body.classList.remove('idle')
   clearTimeout(idleTimer)
   idleTimer = setTimeout(() => {
+    if (set.bg === 'off') return  // nothing to look at
     document.body.classList.add('idle')
     if (themes[theme()].idle) showBackground(themes[theme()].idle)
   }, 300000)
@@ -180,8 +238,20 @@ awake()
 function togglePanel(open = $('panel').hidden) {
   $('panel').hidden = !open
   $('gear').setAttribute('aria-expanded', open)
+  fillGallery()
+  suggest()
+  if (open) fillFonts()
   if (open) $('panel').elements.theme.focus()
   else pane()?.term.focus()
+}
+async function fillFonts() {  // the ones where all letters, those of the language too, are as wide as each other; the rest is no use in a terminal
+  const list = $('panel').elements.fontname, g = document.createElement('canvas').getContext('2d')
+  if (list.length > 2) return
+  const width = (name, text) => (g.font = `40px "${name}", serif`, g.measureText(text).width), ours = tr('Font') === 'Font' ? 'ő' : 'ế'
+  for (const name of await api.fonts()) {
+    if (name === 'Cascadia Mono' || name === set.fontname || new Set(['i', 'W', ours].map(letter => width(name, letter))).size > 1) continue
+    list.add(Object.assign(new Option(name, name), { style: `font-family: "${name}"` }))
+  }
 }
 function change(key, value) {
   if (value === 'file' && !set.introfile) return pick('intro')
@@ -189,6 +259,7 @@ function change(key, value) {
   if (key === 'theme') set.bg = ''  // each theme brings its own background
   if (key === 'theme') fillGallery()
   look()
+  if (key === 'theme' || key === 'dim' || key === 'bg') suggest()
   api.save(set)
   if (key === 'theme') playIntro()
 }
@@ -208,6 +279,7 @@ $('gear').onclick = () => togglePanel()
 $('panel').oninput = e => change(e.target.name, e.target.type === 'checkbox' ? e.target.checked : e.target.value)
 $('panel').onsubmit = e => e.preventDefault()
 $('panel').onkeydown = e => { if (e.key === 'Escape') togglePanel(false) }
+$('ink-theme').onclick = () => change('ink', '')
 $('preview').onclick = () => { togglePanel(false); playIntro() }
 for (const b of document.querySelectorAll('[data-pick]')) b.onclick = () => pick(b.dataset.pick)
 
@@ -278,12 +350,6 @@ function zoom() {
   current.zoom = !current.zoom
   arrange(current)
 }
-function shift(by) {  // change places with the next / previous pane
-  const list = current.panes, i = list.indexOf(pane()), j = (i + by + list.length) % list.length
-  ;[list[i], list[j]] = [list[j], list[i]]
-  arrange(current)
-}
-
 const tabName = (t, i) => `${i + 1}: ${t.active.title}${t.panes.length > 1 ? ` (${t.panes.length}${tr(' panes)')}` : ''}`
 function drawBar() {
   $('bar').hidden = tabs.length < 2
@@ -305,6 +371,7 @@ function focusTab(tab) {
   focusPane(tab.active)
 }
 function focusPane(p) {
+  if (finding && finding.p !== p) toggleFind(false)
   p.tab.active = p
   arrange(p.tab)
   drawBar()
@@ -341,7 +408,8 @@ async function newPane(folder = pane()?.folder) {
   term.loadAddon(p.fit)
   term.loadAddon(new Unicode11Addon.Unicode11Addon())
   term.loadAddon(p.search = new SearchAddon.SearchAddon())
-  p.search.onDidChangeResults(({ resultIndex, resultCount }) => { if (p === pane()) $('find').elements.count.value = resultCount ? `${resultIndex + 1}/${resultCount}` : '0' })
+  p.search.onDidChangeResults(({ resultIndex, resultCount }) => { if (p === finding?.p) found(resultIndex + 1, resultCount) })
+  term.onWriteParsed(() => { if (p === finding?.p && finding.claude) readClaude() })
   term.unicode.activeVersion = '11'
   term.open(box)
   try {  // draw the text on the GPU; without it xterm.js falls back to page elements
@@ -386,6 +454,7 @@ function commandMark(p, mark, code) {
 }
 
 function takeOut(p) {  // out of its tab; an empty tab goes too
+  if (finding?.p === p) toggleFind(false)
   const tab = p.tab, i = tab.panes.indexOf(p)
   tab.panes.splice(i, 1)
   p.el.remove()
@@ -449,25 +518,99 @@ async function send(p, text) {  // one call at a time: pywebview runs every call
   p.sending = false
 }
 
-// ---- find in what the active pane has printed: Ctrl+F, then Enter and Shift+Enter go on, Escape ends
+// ---- find: Ctrl+F, Ctrl+Shift+F. Typing tells how many places there are, Enter goes to the first, then to the next ones.
+// Claude Code keeps its conversation to itself (full screen), so there is nothing here to find in: the same bar works its
+// own search with keys instead: Ctrl+O shows the conversation, g goes to the top, / searches, n and N go on.
 
-function find(by) {  // 1 the next place, -1 the one before, 0 the text has changed: the nearest
-  const c = themes[theme()], text = $('find').elements.text.value
+let finding  // { p: the pane, claude: it is Claude Code, fresh: Enter goes to the first place, turn: counts the texts }
+const isClaude = p => p.term.buffer.active.type === 'alternate' && /^(claude$|[✳\u2800-\u28ff] )/.test(p.title)  // the titles it sets: waiting, working
+function found(at, count) {
+  $('find').elements.count.value = !$('find').elements.text.value ? '' : count ? (finding.fresh || !at ? count + tr(' found') : `${at}/${count}`) : tr('none')
+  Object.assign(finding, { at, count })
+}
+const screen = p => Array.from({ length: p.term.rows }, (_, y) => p.term.buffer.active.getLine(p.term.buffer.active.baseY + y)?.translateToString().trim())
+function footer(p) {  // the last line of Claude while it shows its conversation, otherwise ''; the same words higher up are only talk
+  const last = screen(p).findLast(l => l) ?? ''
+  return /^(⌕|Showing detailed transcript)/.test(last) ? last : ''
+}
+function readClaude() {
+  const line = footer(finding.p), [, at, count] = /(\d+) of (\d+)/.exec(line) ?? []
+  if (finding.typed && (count || line.includes('no matches'))) found(+at || 0, +count || 0)
+}
+async function until(right, ms) {
+  for (const end = performance.now() + ms; !right(); await new Promise(r => setTimeout(r, 30))) if (performance.now() > end) return false
+  return true
+}
+async function press(p, key) {  // and wait for an answer on the screen: keys that arrive together count as pasted text
+  const was = screen(p).join('\n')
+  send(p, key)
+  await until(() => screen(p).join('\n') !== was, 800)
+}
+const claudeDoes = (mine, job) => mine.busy = (mine.busy ?? Promise.resolve()).then(job).catch(console.warn)  // one job after the other
+
+function searchClaude(mine, text) {
+  const { p } = mine, turn = mine.turn = (mine.turn ?? 0) + 1, old = () => finding !== mine || turn !== mine.turn
+  mine.typed = false
+  claudeDoes(mine, async () => {
+    if (!old()) await new Promise(r => setTimeout(r, 200))  // the end of a word, not every letter
+    if (old()) return
+    if (!footer(p)) await press(p, '\x0f')
+    if (!await until(() => footer(p), 3000)) return toast('Claude Code does not show its conversation now')  // never a letter into its prompt
+    if (footer(p).includes('⌕')) await press(p, '\x1b')
+    if (!text || old()) return
+    await press(p, 'g')
+    await press(p, '/')
+    if (!await until(() => footer(p).includes('⌕'), 3000)) return
+    send(p, text)
+    mine.typed = await until(() => footer(p).includes(text) && /\d of \d|no matches/.test(footer(p)), 5000)
+    if (!old()) readClaude()
+  })
+}
+const goInClaude = (mine, by) => claudeDoes(mine, async () => {
+  const { p } = mine
+  if (finding !== mine || !mine.typed || !mine.count) return
+  if (!mine.fresh) return press(p, by < 0 ? 'N' : 'n')
+  mine.fresh = false
+  await press(p, '\r')
+  for (let i = 0; mine.at > 1 && i < 20; i++) await press(p, 'N')  // from the top it finds the first or one a little after it
+  if (by < 0) await press(p, 'N')
+  readClaude()
+})
+const leaveClaude = mine => claudeDoes(mine, async () => {  // back to its prompt
+  if (footer(mine.p).includes('⌕')) await press(mine.p, '\x1b')
+  if (footer(mine.p)) await press(mine.p, '\x0f')
+})
+
+function find(by) {  // 1 the next place, -1 the one before, 0 the text has changed
+  const c = themes[theme()], text = $('find').elements.text.value, { p, claude, fresh } = finding
+  if (!by) $('find').elements.count.value = ''
+  if (claude && by) return goInClaude(finding, by)
+  finding.fresh = !by
+  if (claude) return searchClaude(finding, text)
   const marks = { matchBackground: c.ansi[0], matchBorder: c.ansi[8], matchOverviewRuler: c.accent, activeMatchBackground: c.ansi[0], activeMatchBorder: c.accent, activeMatchColorOverviewRuler: c.accent }
-  if (!text) $('find').elements.count.value = ''
-  pane().search[by < 0 ? 'findPrevious' : 'findNext'](text, { decorations: marks, incremental: !by })
+  if (!by || fresh) p.term.clearSelection()  // from the top, or for -1 from the bottom
+  p.search[by < 0 ? 'findPrevious' : 'findNext'](text, { decorations: marks }, { noScroll: !by })
 }
 function toggleFind(open) {
+  if (open && finding) return $('find').elements.text.select()
+  const was = finding
+  finding = open ? { p: pane(), claude: isClaude(pane()), fresh: true } : null
   $('find').hidden = !open
-  if (open) return $('find').elements.text.select()
-  for (const p of allPanes()) p.search.clearDecorations()
+  $('find').elements.count.value = ''
+  if (open) { $('find').elements.text.select(); return $('find').elements.text.value && find(0) }
+  if (was?.claude) leaveClaude(was)
+  else was?.p.search.clearDecorations()
   pane()?.term.focus()
 }
 $('find').oninput = () => find(0)
 $('find').onsubmit = e => e.preventDefault()
+$('find').onclick = e => { if (e.target.value === '0') toggleFind(false); else if (e.target.type === 'button') { find(+e.target.value); $('find').elements.text.focus() } }
 $('find').onkeydown = e => {
-  if (e.key === 'Enter') find(e.shiftKey ? -1 : 1)
+  const by = { Enter: e.shiftKey ? -1 : 1, ArrowDown: 1, ArrowUp: -1 }[e.key]
   if (e.key === 'Escape') toggleFind(false)
+  if (!by || e.target.type === 'button' && e.key === 'Enter') return
+  e.preventDefault()
+  find(by)
 }
 
 // ---- keys, the same as in kitty
@@ -481,8 +624,6 @@ const KEYS = {  // code: [action, label, what it does]; no label: works, but is 
   KeyZ: [() => zoom(), 'Z', 'zoom the pane / back'],
   KeyM: [() => chooseTab(), 'M', 'move the pane to another tab'],
   KeyL: [() => nextLayout(), 'L', 'change the layout'],
-  KeyF: [() => shift(1), 'F  B', 'swap with the next / previous pane'],
-  KeyB: [() => shift(-1)],
   BracketRight: [() => focusPane(step(current.panes, pane(), 1)), ']  [', 'go to the next / previous pane'],
   BracketLeft: [() => focusPane(step(current.panes, pane(), -1))],
   Digit: [null, '1…9', 'go to pane number'],
@@ -496,17 +637,18 @@ const KEYS = {  // code: [action, label, what it does]; no label: works, but is 
   Backspace: [() => fontSize(15), 'Backspace', 'default text size'],
   F11: [() => api.fullscreen(), 'F11', 'full screen'],
   F2: [() => togglePanel(), 'F2', 'settings'],
-  F1: [() => { togglePanel(true); $('shortcuts').open = true; $('shortcuts').scrollIntoView() }, 'F1', 'show this list'],
-  KeyC: [() => document.execCommand('copy')],
+  F1: [() => { togglePanel(true); $('guide').open = true; $('guide').scrollIntoView() }, 'F1', 'show this list'],
+  KeyF: [() => toggleFind(true), 'F', 'find, also in a program that fills the screen'],
+  KeyC: [() => document.execCommand('copy'), 'C  V', 'copy / paste'],
   KeyV: [null],  // the browser pastes
-  ArrowUp: [() => pane().term.scrollLines(-1)],  // like the mouse wheel
+  ArrowUp: [() => pane().term.scrollLines(-1), '↑  ↓', 'scroll one line'],  // like the mouse wheel
   ArrowDown: [() => pane().term.scrollLines(1)],
-  PageUp: [() => pane().term.scrollPages(-1)],
+  PageUp: [() => pane().term.scrollPages(-1), 'PgUp  PgDn', 'scroll one page'],
   PageDown: [() => pane().term.scrollPages(1)],
-  Home: [() => pane().term.scrollToTop()],
+  Home: [() => pane().term.scrollToTop(), 'Home  End', 'to the top / bottom'],
   End: [() => pane().term.scrollToBottom()],
 }
-const GROUPS = { Enter: 'Panes', KeyT: 'Tabs, windows', Equal: 'Other' }  // heading before this key
+const GROUPS = { Enter: 'Panes', KeyT: 'Tabs, windows', Equal: 'Other', KeyF: 'Text' }  // heading before this key
 for (const [code, [, label, what]] of Object.entries(KEYS)) {
   const add = (tag, text) => $('keys').append(Object.assign(document.createElement(tag), { textContent: text }))
   if (GROUPS[code]) add('h4', GROUPS[code])
@@ -526,8 +668,9 @@ document.addEventListener('keydown', e => {
     e.stopPropagation()
     return nextTab(e.shiftKey ? -1 : 1)
   }
-  // Ctrl+F finds; a program that fills the screen (vim, less) has nothing printed above and gets the key itself
-  if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyF' && pane()?.term.buffer.active.type === 'normal') {
+  // Ctrl+F finds; another program that fills the screen (vim, less) gets the key itself: there it is Ctrl+Shift+F
+  const printed = pane()?.term.buffer.active.type === 'normal'
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyF' && pane() && (printed || isClaude(pane()))) {
     e.preventDefault()
     e.stopPropagation()
     return toggleFind(true)
@@ -564,8 +707,7 @@ function translate() {  // the page is written in English
     const text = nodes.currentNode.data.trim()
     if (text) nodes.currentNode.data = nodes.currentNode.data.replace(text, tr(text))
   }
-  $('gear').title = tr($('gear').title)
-  $('gear').ariaLabel = tr($('gear').ariaLabel)
+  for (const el of document.querySelectorAll('[title], [aria-label], [placeholder]')) for (const name of ['title', 'aria-label', 'placeholder']) if (el.hasAttribute(name)) el.setAttribute(name, tr(el.getAttribute(name)))
 }
 
 addEventListener('pywebviewready', async () => {
@@ -586,6 +728,7 @@ addEventListener('pywebviewready', async () => {
   for (const name in themes) $('panel').elements.theme.add(new Option(themes[name].name, name))
   for (const name of loaded.shells) $('panel').elements.shell.add(new Option(name))
   set.shell ||= loaded.shells[0]
+  if (set.fontname) $('panel').elements.fontname.add(new Option(set.fontname))  // the others when the panel opens
   for (const el of $('panel').elements) {
     if (el.type === 'checkbox') el.checked = set[el.name]
     else if (el.name) el.value = set[el.name]

@@ -86,8 +86,7 @@ function rainFrame(now) {
     Object.assign(canvas, { width: w, height: h })
     gl.viewport(0, 0, w, h)
   }
-  const loaded = video ? scene.readyState > 1 : scene?.complete && scene.naturalWidth
-  if (loaded && (scene !== rainScene || video && now - rainSent > 100)) {  // of a video, ten pictures a second are enough for a drop
+  if (ready(scene) && (scene !== rainScene || video && now - rainSent > 100)) {  // of a video, ten pictures a second are enough for a drop
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, scene)
     rainScene = scene
     rainSent = now

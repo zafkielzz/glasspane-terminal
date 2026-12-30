@@ -1,11 +1,10 @@
-:root { --tint: 11 16 32; --dim: .55; --blur: 2px; --accent: #7cc4ff; --fg: #f4f6ff; --line: 255 255 255; --px: 0px; --py: 0px; --beat: 0 }
+:root { --tint: 11 16 32; --dim: .55; --blur: 2px; --accent: #7cc4ff; --fg: #f4f6ff; --line: 255 255 255; --px: 0px; --py: 0px }
 html, body { margin: 0; height: 100%; background: #0b1020; overflow: hidden; color: var(--fg); font: 13px/1.4 "Segoe UI", sans-serif }
 [hidden] { display: none !important }
 
 /* background: slightly larger than the window, so it can move with the mouse */
 #bg { position: fixed; inset: -14px; transform: translate(var(--px), var(--py)); transition: transform 1.2s cubic-bezier(.2, .8, .2, 1) }
-#bg > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .8s, scale .12s, filter .12s;
-  scale: calc(1 + var(--beat) * .025); filter: brightness(calc(1 + var(--beat) * .22)) } /* --beat: the bass of the music, 0 to 1 */
+#bg > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .8s }
 #bg > .on { opacity: 1 }
 #mouse, #rain { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none }
 #intro { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .8s; pointer-events: none }
@@ -26,6 +25,7 @@ body { display: flex; flex-direction: column }
 .pane.mini::after { content: attr(data-title); position: absolute; inset: auto 0 0; font-size: calc(12px * var(--unscale)); line-height: 1.7; padding: 0 .6em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: rgb(var(--tint) / .85) }
 .pane.mini:hover { border-color: var(--accent) }
 .term { position: absolute; inset: 8px 4px 6px 10px }
+.edge .xterm-screen { filter: drop-shadow(1px 0 0 rgb(var(--tint))) drop-shadow(-1px 0 0 rgb(var(--tint))) drop-shadow(0 1px 0 rgb(var(--tint))) drop-shadow(0 -1px 0 rgb(var(--tint))) } /* in the colour of the glass: keeps every text colour readable over any part of the picture */
 .xterm .xterm-viewport, .xterm .xterm-scrollable-element { background: transparent !important }
 .xterm .xterm-viewport { scrollbar-width: none } /* xterm.js draws its own */
 
@@ -47,9 +47,15 @@ input { accent-color: var(--accent) }
 #panel { --dim: .82; --blur: 18px; position: fixed; z-index: 9; right: 20px; top: 54px; width: 316px; max-height: calc(100% - 100px); overflow: auto; scrollbar-width: thin; scrollbar-color: rgb(var(--line) / .25) transparent; padding: 14px; display: grid; gap: 11px }
 #panel label { display: grid; gap: 4px }
 #panel .check { display: flex; align-items: center; gap: 7px }
-#panel .row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px }
+#panel .row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-items: end }
+#panel [type=color] { box-sizing: border-box; width: 100%; height: 31px; padding: 3px; background: rgb(var(--line) / .08); border: 1px solid rgb(var(--line) / .18); border-radius: 7px; cursor: pointer }
 .gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 4px }
 .gallery button { padding: 0; aspect-ratio: 16/9; overflow: hidden; border-width: 2px }
+.gallery div { position: relative; display: grid }
+.gallery .delete { position: absolute; right: 3px; top: 3px; width: 20px; height: 20px; line-height: 1; border-width: 1px; color: #fff; background: #000a; opacity: 0 }
+.gallery div:hover .delete, .gallery .delete:focus-visible { opacity: 1 }
+#inks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 4px }
+#inks button { font-weight: 600 }
 .gallery button[aria-pressed=true] { border-color: var(--accent) }
 .gallery :is(img, video) { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none }
 #move { --dim: .88; --blur: 18px; color: inherit; padding: 14px; min-width: 260px }
@@ -60,7 +66,10 @@ input { accent-color: var(--accent) }
 #toast { --dim: .85; position: fixed; z-index: 9; left: 50%; bottom: 40px; translate: -50%; padding: 8px 16px; opacity: 0; transition: opacity .25s; pointer-events: none }
 #toast.on { opacity: 1 }
 #find { --dim: .85; --blur: 18px; position: fixed; z-index: 9; left: 50%; top: 14px; translate: -50%; display: flex; align-items: center; gap: 10px; padding: 6px 10px }
-#find output { min-width: 3em; opacity: .7 }
-#keys { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 8px 0 0 }
-#keys h4 { grid-column: 1 / -1; margin: 6px 0 0; font-weight: 600 }
-#keys dt { color: var(--accent); white-space: pre } #keys dd { margin: 0 }
+#find output { min-width: 5em; opacity: .8; text-align: right }
+#find button { padding: 3px 9px }
+#guide dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 8px 0 0 }
+#guide h4 { grid-column: 1 / -1; margin: 6px 0 0; font-weight: 600 }
+#guide dt { color: var(--accent); white-space: pre } #guide dd { margin: 0 }
+#guide p { margin: 8px 0 0; opacity: .8 }
+#guide ul { margin: 4px 0 0; padding-left: 16px; display: grid; gap: 4px }

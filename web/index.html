@@ -24,24 +24,49 @@
   <label class="check"><input name="shuffle" type="checkbox"> Change the background every 10 minutes</label>
   <label class="check"><input name="parallax" type="checkbox"> Background follows the mouse a little</label>
   <label class="check"><input name="rain" type="checkbox"> Rain on the glass</label>
-  <label class="check"><input name="music" type="checkbox"> Background moves with the music</label>
   <label class="check"><input name="away" type="checkbox"> Only the background after 5 quiet minutes</label>
   <label>Sound of a video background <input name="sound" type="range" min="0" max="100"></label>
   <label>Glass darkness <input name="dim" type="range" min="0" max="95"></label>
   <label>Glass blur <input name="blur" type="range" min="0" max="30"></label>
   <label>Text size <input name="font" type="range" min="8" max="32"></label>
-  <label>Font <input name="fontname" type="text" placeholder="Cascadia Mono" spellcheck="false"></label>
+  <div class="row"><label>Text colour <input name="ink" type="color"></label><button type="button" id="ink-theme">From the theme</button></div>
+  <div>Suggested for this background
+    <div id="inks"></div></div>
+  <label class="check"><input name="edge" type="checkbox"> Edge around the text</label>
+  <label>Font
+    <select name="fontname"><option value="">Cascadia Mono</option></select></label>
   <label>Shell of a new pane
     <select name="shell"></select></label>
   <label>Start animation
     <select name="intro"><option value="theme">From the theme</option><option value="file">My video</option><option value="off">Off</option></select></label>
   <div class="row"><button type="button" data-pick="intro">Choose a video…</button><button type="button" id="preview">▶ Preview</button></div>
-  <details id="shortcuts"><summary>Shortcuts (Ctrl+Shift+…)</summary><dl id="keys"></dl><p>Ctrl+F: find in what the pane has printed</p></details>
+  <details id="guide"><summary>Guide: shortcuts and features</summary>
+    <p>These keys go with Ctrl+Shift:</p>
+    <dl id="keys"></dl>
+    <dl>
+      <h4>Without Ctrl+Shift</h4>
+      <dt>Ctrl+F</dt><dd>find in what the pane has printed, or in the Claude Code conversation: Enter or ↓ next, Shift+Enter or ↑ previous, Esc done</dd>
+      <dt>Ctrl+Tab</dt><dd>go to the next tab (with Shift: the previous)</dd>
+      <dt>Ctrl+C</dt><dd>copy, when text is selected; or stop the program</dd>
+      <dt>Ctrl+V</dt><dd>paste</dd>
+      <dt>Shift+Enter</dt><dd>new line in Claude Code</dd>
+    </dl>
+    <h4>Features</h4>
+    <ul>
+      <li>Drop a picture or a video on this panel: it becomes a theme, with colours read from it.</li>
+      <li>× on a background moves its file to the recycle bin. Off leaves only the colours of the theme.</li>
+      <li>The four suggested text colours are calculated from the background on the screen.</li>
+      <li>In a zoomed tab the other panes run on in small: click one to go to it.</li>
+      <li>A command that fails flashes its pane. One that took over 10 seconds and ends in another tab marks that tab.</li>
+      <li>After 5 quiet minutes only the background is left. A key, the mouse or new text brings the panes back.</li>
+      <li>Any key skips the start animation.</li>
+      <li>For less work for the machine: a picture instead of a video, no rain, or the background off.</li>
+    </ul></details>
 </form>
 
 <dialog id="move" class="glass" aria-labelledby="move-title"><p id="move-title">Move this pane to:</p><div id="move-to"></div></dialog>
 <div id="toast" class="glass" role="status"></div>
-<form id="find" class="glass" hidden><input name="text" type="text" placeholder="Find" aria-label="Find" spellcheck="false"><output name="count"></output></form>
+<form id="find" class="glass" hidden><input name="text" type="text" placeholder="Find" aria-label="Find" spellcheck="false"><output name="count"></output><button type="button" value="-1" title="Previous (Shift+Enter)" aria-label="Previous">↑</button><button type="button" value="1" title="Next (Enter)" aria-label="Next">↓</button><button type="button" value="0" title="Close (Esc)" aria-label="Close">×</button></form>
 
 <script src="xterm/xterm.js"></script>
 <script src="xterm/addon-fit.js"></script>

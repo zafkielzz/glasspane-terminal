@@ -40,9 +40,15 @@ try:
     api.theme(made["folder"], {"name": made["name"], "background": made["file"], "ansi": ["#000000"] * 16})
     themes = api.load()["themes"]
     assert themes[made["folder"]]["pictures"] == ["demo.webp"]
+    added = os.path.join(HERE, "web", "themes", made["folder"], "my-ảnh nhầm.jpg")  # a background added by mistake
+    open(added, "wb").close()
+    assert not api.remove(made["folder"], "demo.webp")  # theme.json names it
+    assert not api.remove(made["folder"], "theme.json") and not api.remove("..", "index.html") and not api.remove(made["folder"], "../plain/theme.json")
+    assert api.remove(made["folder"], "my-ảnh nhầm.jpg") and not os.path.exists(added)
 finally:
     shutil.rmtree(os.path.join(HERE, "web", "themes", made["folder"]))
 
+assert "Consolas" in api.fonts()
 loaded = api.load()
 themes = loaded["themes"]
 assert themes and all(os.path.isfile(v["path"]) for v in loaded["workshop"])

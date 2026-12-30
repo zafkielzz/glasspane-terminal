@@ -12,8 +12,8 @@ animation, and a theme is just a folder, so it is easy to make your own.
   included, without pictures or a start animation; the backgrounds in the demo are linked below.
 - **A background to look at**: after five quiet minutes the glass fades and only the background is left, until you touch a key
   or something is printed. A video background can play its sound. *Rain on the glass* puts drops over any picture: each one
-  is a small lens that shows the background upside down. *Background moves with the music* lets it follow the bass of
-  what the machine plays. All of them are in the settings panel.
+  is a small lens that shows the background upside down. All of them are in the settings
+  panel.
 - **Panes and tabs**: three layouts, move a pane to another tab, zoom one pane while the others keep running as live miniatures.
 - Real programs through ConPTY, text drawn on the GPU by [xterm.js](https://xtermjs.org). English and Vietnamese.
 
@@ -30,7 +30,8 @@ python -m venv .venv
 ```
 
 `pythonw webterm.py <command ...>` starts another program in the first pane. The settings panel has the shell of new
-panes (PowerShell, PowerShell 7, cmd, WSL: the ones on the machine) and the font.
+panes (PowerShell, PowerShell 7, cmd, WSL: the ones on the machine), the font and the text colour,
+with four suggestions calculated from the background on the screen. The background can be turned off there, too.
 
 To give Glasspane to somebody without Python: `.venv\Scripts\pip install pyinstaller`, then `.\make_release.ps1` makes
 `dist\Glasspane.zip` (Glasspane.exe and all it needs; only the files of this repository go in).
@@ -45,8 +46,10 @@ terminal answers to your commands: one that fails flashes its pane and gets the 
 
 ## Shortcuts
 
-All with Ctrl+Shift. **F1** shows this list in the terminal. One more, without Shift: **Ctrl+F** finds a text in what the
-pane has printed (Enter and Shift+Enter: the next and the one before, Esc: done).
+All with Ctrl+Shift. **F1** shows this list and all features in the terminal. One more, without Shift: **Ctrl+F** finds a text in what the
+pane has printed: Enter or `↓` for the next place, Shift+Enter or `↑` for the one before, Esc when done. Other programs that
+fill the screen (vim, less) keep Ctrl+F for themselves: Ctrl+Shift+F finds in what they show. In Claude Code both find in the
+whole conversation.
 
 | Panes | | Tabs, windows | | Other | |
 |---|---|---|---|---|---|
@@ -55,8 +58,7 @@ pane has printed (Enter and Shift+Enter: the next and the one before, Esc: done)
 | `Z` | zoom / back | `→` `←` | next / previous tab | `F11` | full screen |
 | `M` | move to another tab | `N` | new window | `F2` | settings |
 | `L` | change the layout | | | `F1` | shortcuts |
-| `F` `B` | swap with next / previous | | | | |
-| `]` `[`, `1`…`9` | go to a pane | | | | |
+| `]` `[`, `1`…`9` | go to a pane | | | `F` | find |
 
 ## Backgrounds in the demo
 
